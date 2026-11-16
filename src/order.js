@@ -97,6 +97,27 @@
     return out;
   }
 
+  /* gói nhiều file thành một .zip (không nén lại — .xlsx vốn đã là zip nén) để "Tải tất cả" một lần */
+  function zipStore(files) {
+    const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+    const d = new Date(), time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    const parts = [], central = [];
+    let off = 0;
+    for (const f of files) {
+      const data = f.data, nameB = te.encode(f.name), crc = crc32(data);
+      const lh = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(time), ...u16(date), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nameB.length), ...u16(0)]);
+      parts.push(lh, nameB, data);
+      central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(time), ...u16(date), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nameB.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nameB);
+      off += lh.length + nameB.length + data.length;
+    }
+    const cdLen = central.reduce((a, b) => a + b.length, 0);
+    const eocd = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdLen), ...u32(off), ...u16(0)]);
+    const out = new Uint8Array(off + cdLen + eocd.length);
+    let q = 0;
+    for (const p2 of parts.concat(central, [eocd])) { out.set(p2, q); q += p2.length; }
+    return out;
+  }
+
   /* ---------------------------------------- XLSX: đọc nhẹ ---------------------------------------- */
   function parseSharedStrings(xml) {
     const out = [];
@@ -946,7 +967,7 @@
         const base = f.file.name.replace(/\.xlsx$/i, '');
         const fname = (base.toUpperCase().includes(String(p.po.po).toUpperCase()) ? base : `${base} - ${p.po.po}`) + '.xlsx';
         const url = URL.createObjectURL(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-        ST.outputs.push({ url, fname });
+        ST.outputs.push({ url, fname, data: out, po: p.po.po });
         const ok = Math.abs(report.sumForm - report.sumPo) < 0.5 && !report.notInForm.length;
         h += `<div class="card ${ok ? 'ok' : 'warn'}"><div><b>${esc(fname)}</b> <span class="tag ${ok ? 'good' : 'bad'}">${ok ? 'Σ form = Σ PO' : 'cần xem lại'}</span></div>
           <div class="small">${esc(f.profile.name)} · sheet <b>${esc(report.sheet)}</b> · PO ${esc(p.po.po)}${report.note ? ' · ' + esc(report.note) : ''}</div>
@@ -958,8 +979,28 @@
       } catch (e) { h += `<div class="card warn"><b>${esc(f.file.name)}</b>: lỗi — ${esc(e && e.message ? e.message : e)}</div>`; }
     }
     $('#report').innerHTML = h || '<p class="sub">Không có gì để điền.</p>';
-    $('#dls').innerHTML = ST.outputs.map((o) => `<a class="dl" href="${o.url}" download="${esc(o.fname)}">⬇ ${esc(o.fname)}</a>`).join('');
+    renderDls();
     $('#run').disabled = false;
+  }
+  /* danh sách tải: từ 2 file trở lên có "Tải tất cả (.zip)" (một file, không bị trình duyệt hỏi từng lần) và "Tải lần lượt" (từng .xlsx, cách 400 ms) */
+  function renderDls() {
+    const list = ST.outputs;
+    let h = '';
+    if (list.length >= 2) {
+      h += `<div class="row" style="margin:0 0 8px"><button id="dlzip">⬇ Tải tất cả (${list.length} file, một .zip)</button><button id="dlseq" class="ghost">Tải lần lượt từng file</button></div>`;
+    }
+    h += list.map((o, i) => `<a class="dl" id="dlx${i}" href="${o.url}" download="${esc(o.fname)}">⬇ ${esc(o.fname)}</a>`).join('');
+    $('#dls').innerHTML = h;
+    const bz = $('#dlzip'), bs = $('#dlseq');
+    if (bz) bz.addEventListener('click', () => {
+      const pos = [...new Set(list.map((o) => o.po).filter(Boolean))];
+      const d = new Date(), dd = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+      const zname = `Order forms - ${pos.length ? pos.join(' ') : 'PO'} - ${dd}.zip`;
+      const blob = new Blob([zipStore(list.map((o) => ({ name: o.fname, data: o.data })))], { type: 'application/zip' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = zname; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    });
+    if (bs) bs.addEventListener('click', () => { list.forEach((o, i) => setTimeout(() => { const a = $('#dlx' + i); if (a) a.click(); }, i * 400)); });
   }
   const drop = $('#drop'), inp = drop.querySelector('input');
   drop.addEventListener('click', () => inp.click());

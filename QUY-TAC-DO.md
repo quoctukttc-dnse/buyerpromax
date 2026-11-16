@@ -1447,6 +1447,16 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.44 (16.11.2026) — order.html: tải hàng loạt
+
+- Yêu cầu: một PO ra hàng chục form (AVV0160100: 13+ file P25T) → bấm tải từng file mất công. Từ 2 file kết quả trở lên, trên danh
+  sách tải có thêm **"Tải tất cả (n file, một .zip)"** và **"Tải lần lượt từng file"** (click từng link cách 400 ms, trình duyệt có thể hỏi
+  cho phép tải nhiều file).
+- `zipStore(files)` trong `order.js`: gói các .xlsx kết quả thành một zip phương pháp *store* (không nén lại — .xlsx vốn đã nén), cờ UTF-8
+  tên file (0x0800), ngày giờ DOS hiện tại; CRC32 dùng lại bảng sẵn có. Tên zip `Order forms - <PO…> - dd.mm.yyyy.zip`. `ST.outputs`
+  giữ thêm `data` (bytes) và `po`.
+- Kiểm thử: PO AVV0136000 + 3 form → zip 3 file, `zipfile.testzip()` sạch, từng .xlsx bên trong mở được; nút tải lần lượt ra đủ 3 file.
+
 ## Thay đổi của v11.43 (13.11.2026) — OCR nhiều luồng song song (PDF scan nhiều trang)
 
 - Phản hồi: bộ Mainetti 10.11 (HĐ 34 trang + phiếu xuất kho 61 trang, cả hai "Microsoft: Print To PDF" từ ảnh, không có lớp chữ) nhận

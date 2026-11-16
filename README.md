@@ -1,4 +1,4 @@
-# Inbound SAP – Đối chiếu hóa đơn (v11.43 — 27 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
+# Inbound SAP – Đối chiếu hóa đơn (v11.44 — 27 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
 
 Trang web tĩnh (1 file `index.html`) xử lý **nhiều hóa đơn cùng lúc**: điền số/ngày hóa đơn vào file
 inbound SAP và đối chiếu số lượng – đơn giá – thành tiền giữa **hóa đơn – inbound – packing list – PO SCAF-SCAX**.
@@ -7,6 +7,8 @@ Toàn bộ xử lý chạy **trong trình duyệt** (ExcelJS + pdf.js nhúng s�
 (riêng OCR cho PDF scan cần mạng ở lần đầu để tải bộ nhận dạng).
 
 ## Công cụ phụ: điền order form supplier từ PO SCAVI (`order.html`, v11.40)
+
+> Từ v11.44: khi có từ 2 file kết quả, bấm **Tải tất cả** để nhận một file .zip gộp toàn bộ form đã điền, hoặc **Tải lần lượt từng file**.
 
 Trang riêng (link ở đầu trang chính; nguồn `src/order-src.html` + `src/order.js`, không dùng thư viện ngoài, không chạm luồng đối chiếu inbound).
 Thả **PO SCAVI** (Excel "PURCHASE ORDER": `No. | Material Code | Description | Supp. Ref. | Size | Color | Spec. | Qty. | Unit | Price | ETD | ETA`)
