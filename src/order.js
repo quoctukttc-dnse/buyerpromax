@@ -337,17 +337,30 @@
     plan(book, ctx, po, opts) {
       const sh = book.sheets.find((s) => s.name === ctx.sheet);
       const poRows = po.items.filter((it) => AZ(it.supRef) === 'ID' || /STYLE\s*ID\s*LABEL/i.test(it.desc));
-      const byKey = new Map();
-      for (const it of poRows) { const p = parseSpec(it.spec); const k = [p.style, AZ(p.color), AZ(p.size)].join('|'); byKey.set(k, (byKey.get(k) || 0) + it.qty); }
+      const byKey = new Map(), byStyle = new Map();
+      for (const it of poRows) {
+        const p = parseSpec(it.spec); const k = [p.style, AZ(p.color), AZ(p.size)].join('|'); byKey.set(k, (byKey.get(k) || 0) + it.qty);
+        if (!byStyle.has(p.style)) byStyle.set(p.style, new Set()); byStyle.get(p.style).add(k);
+      }
+      /* Các cột "Optional info" (F → cột trước Quantity) không cố định: thường F = màu, G = size, nhưng có form chèn thêm thông tin
+         (PO AVV0163600: F = "2PC", G = màu, H = size). Nên khớp theo: cùng style và các ô optional CHỨA cả màu lẫn size của dòng PO. */
+      const optCols = []; for (let c = colIdx('F'); c < colIdx(ctx.qtyCol); c++) optCols.push(colLetter(c));
       const used = new Set(), writes = [], zero = [], formRows = [];
       for (let r = ctx.hdrRow + 1; r <= ctx.hdrRow + 5000; r++) {
-        const style = cellS(sh, 'B' + r), color = cellS(sh, 'F' + r), size = cellS(sh, 'G' + r);
+        const style = cellS(sh, 'B' + r);
         if (!style) { if (!cellS(sh, 'A' + r) && !cellS(sh, ctx.qtyCol + r)) { if (formRows.length) break; continue; } continue; }
         if (!/^\d{5,}$/.test(style)) continue;
-        const k = [style, AZ(color), AZ(size)].join('|');
+        const toks = optCols.map((L) => cellS(sh, L + r)).filter(Boolean);
+        const tokSet = new Set(toks.map(AZ));
+        let k = [style, AZ(toks[0] || ''), AZ(toks[1] || '')].join('|');
+        if (!byKey.has(k)) {
+          const cands = [...(byStyle.get(style) || [])].filter((kk) => { const [, c, z] = kk.split('|'); return c && z && tokSet.has(c) && tokSet.has(z); });
+          if (cands.length === 1) k = cands[0];
+        }
+        const label = `${style}-${toks.join('-')}`;
         formRows.push(r);
-        if (byKey.has(k)) { writes.push({ sheet: ctx.sheet, ref: ctx.qtyCol + r, num: byKey.get(k), what: `${style}-${color}-${size}` }); used.add(k); }
-        else if (opts.zeroMissing) { writes.push({ sheet: ctx.sheet, ref: ctx.qtyCol + r, num: 0, what: `${style}-${color}-${size} (không có trên PO)` }); zero.push(`${style}-${color}-${size}`); }
+        if (byKey.has(k)) { writes.push({ sheet: ctx.sheet, ref: ctx.qtyCol + r, num: byKey.get(k), what: label }); used.add(k); }
+        else if (opts.zeroMissing) { writes.push({ sheet: ctx.sheet, ref: ctx.qtyCol + r, num: 0, what: `${label} (không có trên PO)` }); zero.push(label); }
       }
       const notInForm = [...byKey.keys()].filter((k) => !used.has(k)).map((k) => k.replace(/\|/g, '-'));
       const sumForm = writes.reduce((a, w) => a + (w.num || 0), 0), sumPo = poRows.reduce((a, it) => a + it.qty, 0);

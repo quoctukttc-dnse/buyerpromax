@@ -1447,6 +1447,15 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.45 (17.11.2026) — ID Label: cột Optional info không cố định (PO AVV0163600, style 562176)
+
+- Phản hồi: form ID LABEL 562176 báo "15 mã trên PO không có dòng trên form" dù PO và form đều có. Nguyên nhân: form này chèn thêm
+  thông tin ở cột F ("2PC"), màu ở G, size ở H — hồ sơ cũ đọc cứng F = màu, G = size nên khóa form thành `562176|2PC|K09`.
+- `AVERY_ID_LABEL.plan`: lấy mọi ô "Optional info" (từ F tới cột trước Quantity) làm tập token; thử khóa cũ (style|F|G) trước, không
+  có thì tìm dòng PO cùng style mà **màu và size đều nằm trong tập token** (đúng một ứng viên mới nhận). Nhãn báo cáo ghi đủ token
+  (`562176-2PC-K09-XS`).
+- Kiểm thử: AVV0163600 → 15/15, Σ 6 512 = Σ PO; AVV0136000 (307 dòng) kết quả không đổi (Σ 37 253 = PO).
+
 ## Thay đổi của v11.44 (16.11.2026) — order.html: tải hàng loạt
 
 - Yêu cầu: một PO ra hàng chục form (AVV0160100: 13+ file P25T) → bấm tải từng file mất công. Từ 2 file kết quả trở lên, trên danh
