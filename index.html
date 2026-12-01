@@ -115,7 +115,7 @@ code{background:var(--brand-soft);padding:1px 5px;border-radius:4px;font-size:12
 </head>
 <body>
 <div class="wrap">
-  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.45 · 17.11.2026 · 27 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
+  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.46 · 01.12.2026 · 27 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
   <p class="sub" style="margin-bottom:8px">Công cụ phụ: <a href="order.html"><b>Điền order form supplier từ PO SCAVI</b></a> (Avery Lands' End ID Label · size / care label form) — trang riêng, không ảnh hưởng phần đối chiếu.</p>
   <p class="sub">Kéo cả thư mục (nhiều hóa đơn) vào đây. Công cụ tự nhận diện <b>chủ hàng</b> và loại file — trimming (hóa đơn PDF của ITL, Inkava, Thiên Gia), vải (chứng từ Excel của Techwork, New Style–BLAO, Quanzhou Hengyu, J&amp;H Yubo) và <b>mọi chủ hàng khác</b> bằng bộ đọc chung (Excel/PDF có bảng hàng: Capital, Carvico, Celeb, Cheung Hing, Derun, Stretchline, Pioneer, PT Winner, Hoa Nghiêm, Freetex…) — ghép thành từng bộ rồi đối chiếu. Chưa có inbound thì xuất <b>danh sách PO</b> để tạo trên SAP; chưa có packing list thì chỉ đối chiếu với hóa đơn. PDF dạng ảnh (scan) được OCR ngay trong trình duyệt (cần mạng, kết quả gắn nhãn để kiểm tra kỹ); file .xls và Word .doc (97-2003) được đọc ngay trong trình duyệt; chủ hàng chưa được huấn luyện thì công cụ cảnh báo và đề nghị liên hệ người phụ trách. Mọi xử lý chạy trong trình duyệt.</p>
 
@@ -3256,6 +3256,16 @@ function analyzeFab(inv, pkl, rows, opts) {
     } else {
       status = 'KHỚP';
     }
+    /* PO đã nhận ĐỦ (Delivered ≥ Quantity, Remain ≤ 0 ở mọi dòng đã ghép) mà hóa đơn vẫn ghi mã này (Inkava HĐ 819, 01.12.2026:
+       PO 4500022228 Quantity 4, Delivered 4, Invoice Quantity 0) → không báo KHỚP nữa: SAP không còn chỗ nhận, lô này đã nhập kho
+       theo lần trước (hoặc hóa đơn trùng). Ghi Invoice Quantity = 0 (giữ số/ngày HĐ) để file import không bị từ chối, trạng thái riêng để buyer xem lại. */
+    const fullyIn = alloc.length > 0 && !unltd && !splitSize && !isNaN(q) && q > EPS
+      && used.every((h) => !isNaN(h.qty) && h.qty > EPS && (isNaN(h.deliv) ? 0 : h.deliv) + preC(h) >= h.qty - EPS);
+    if (fullyIn && status.indexOf('KHỚP') === 0) {
+      status = 'ĐÃ NHẬP KHO ĐỦ';
+      alloc.forEach((x) => { consumed.set(x.r, r3((consumed.get(x.r) || 0) - x.qty)); x.qty = 0; });
+      note += `PO ${qtyPo} ${inbUnit} đã giao ${delivered} (không còn chỗ nhận) nhưng hóa đơn vẫn ghi ${q} ${inbUnit} — hàng đã nhập kho trước đó (lô cũ / hóa đơn trước) hoặc hóa đơn trùng; Invoice Quantity ghi 0, chỉ ghi số/ngày hóa đơn. KIỂM TRA LẠI VỚI KHO.`;
+    }
     /* CẦN KIỂM TAY: giữ nguyên các dòng ứng viên trong file INB (có số/ngày HĐ, Invoice Quantity để nguyên) để buyer điền tay */
     if (status === 'CẦN KIỂM TAY' && hit.length) {
       hit.forEach((r) => { r.keepHand = r.keepHand || it; });
@@ -3263,7 +3273,7 @@ function analyzeFab(inv, pkl, rows, opts) {
     }
     if (opts.preConsumed && used.some((h) => preC(h) > EPS)) note += ` Hóa đơn trước (cùng inbound) đã lấy ${r3(used.reduce((a, h) => a + preC(h), 0))} của (các) dòng này — chỉ tính phần còn lại.`;
     if (grDone && String(status).indexOf('KHỚP') === 0) note += ` Delivered Qty ${delivered} đã bằng SL hóa đơn — hàng đã nhập kho trước, chỉ cần ghi số/ngày hóa đơn.`;
-    if (alloc.length && !unitBad && !isNaN(q) && Math.abs(hadQty - q) > EPS) {
+    if (alloc.length && !unitBad && !isNaN(q) && status !== 'ĐÃ NHẬP KHO ĐỦ' && Math.abs(hadQty - q) > EPS) {
       note += ` Đã ghi Invoice Quantity = ` + (split ? alloc.map((x) => `${x.qty} (${x.r.poV})`).join(' + ') : String(q))
         + (hadQty ? ` (file có sẵn ${hadQty})` : '') + '.';
     }

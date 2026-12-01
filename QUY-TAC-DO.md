@@ -1447,6 +1447,19 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.46 (01.12.2026) — PO đã nhận đủ mà hóa đơn vẫn ghi → "ĐÃ NHẬP KHO ĐỦ", không còn KHỚP (Inkava HĐ 819)
+
+- Phản hồi: HĐ 1C26TKV#00000819 + ZMME0032 (01.12): PO 4500022228 hai mã ARN-SS27-011755 / 011885 Quantity 4, Delivered 4, Remain 0,
+  Invoice Quantity 0 (file SAP xuất Invoice Quantity = Remain) — tool vẫn báo KHỚP và ghi Invoice Quantity 4 (quy tắc cũ "Delivered
+  đúng bằng SL hóa đơn → hàng đã nhập kho trước, chỉ ghi số/ngày HĐ" của Celeb / Derun / AIM High).
+- `analyzeFab`: sau khi định trạng thái, nếu đang KHỚP mà **mọi dòng PO đã ghép đều Delivered (+ phần hóa đơn trước) ≥ Quantity** (không
+  Unltd, không chia theo size) → trạng thái **ĐÃ NHẬP KHO ĐỦ** (cần xem lại), Invoice Quantity ghi **0** (giữ số/ngày HĐ để file import
+  không bị SAP từ chối vì vượt chỗ nhận), ghi chú "PO … đã giao … (không còn chỗ nhận) nhưng hóa đơn vẫn ghi … — hàng đã nhập kho
+  trước đó (lô cũ / hóa đơn trước) hoặc hóa đơn trùng; KIỂM TRA LẠI VỚI KHO". Phần đã trừ `consumed` được trả lại cho dòng.
+- Quy tắc Delivered = SL hóa đơn nhưng PO chưa giao đủ (Quantity > Delivered) vẫn như cũ (KHỚP + ghi chú). Dòng giao thiếu / trong dung
+  sai trên PO còn chỗ không đổi.
+- Kiểm thử: HĐ 819 → 39/41 KHỚP, 2 dòng ĐÃ NHẬP KHO ĐỦ, file INB hai dòng đó V = 0; HĐ 750 không đổi.
+
 ## Thay đổi của v11.45 (17.11.2026) — ID Label: cột Optional info không cố định (PO AVV0163600, style 562176)
 
 - Phản hồi: form ID LABEL 562176 báo "15 mã trên PO không có dòng trên form" dù PO và form đều có. Nguyên nhân: form này chèn thêm

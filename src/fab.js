@@ -2854,6 +2854,16 @@ function analyzeFab(inv, pkl, rows, opts) {
     } else {
       status = 'KHỚP';
     }
+    /* PO đã nhận ĐỦ (Delivered ≥ Quantity, Remain ≤ 0 ở mọi dòng đã ghép) mà hóa đơn vẫn ghi mã này (Inkava HĐ 819, 01.12.2026:
+       PO 4500022228 Quantity 4, Delivered 4, Invoice Quantity 0) → không báo KHỚP nữa: SAP không còn chỗ nhận, lô này đã nhập kho
+       theo lần trước (hoặc hóa đơn trùng). Ghi Invoice Quantity = 0 (giữ số/ngày HĐ) để file import không bị từ chối, trạng thái riêng để buyer xem lại. */
+    const fullyIn = alloc.length > 0 && !unltd && !splitSize && !isNaN(q) && q > EPS
+      && used.every((h) => !isNaN(h.qty) && h.qty > EPS && (isNaN(h.deliv) ? 0 : h.deliv) + preC(h) >= h.qty - EPS);
+    if (fullyIn && status.indexOf('KHỚP') === 0) {
+      status = 'ĐÃ NHẬP KHO ĐỦ';
+      alloc.forEach((x) => { consumed.set(x.r, r3((consumed.get(x.r) || 0) - x.qty)); x.qty = 0; });
+      note += `PO ${qtyPo} ${inbUnit} đã giao ${delivered} (không còn chỗ nhận) nhưng hóa đơn vẫn ghi ${q} ${inbUnit} — hàng đã nhập kho trước đó (lô cũ / hóa đơn trước) hoặc hóa đơn trùng; Invoice Quantity ghi 0, chỉ ghi số/ngày hóa đơn. KIỂM TRA LẠI VỚI KHO.`;
+    }
     /* CẦN KIỂM TAY: giữ nguyên các dòng ứng viên trong file INB (có số/ngày HĐ, Invoice Quantity để nguyên) để buyer điền tay */
     if (status === 'CẦN KIỂM TAY' && hit.length) {
       hit.forEach((r) => { r.keepHand = r.keepHand || it; });
@@ -2861,7 +2871,7 @@ function analyzeFab(inv, pkl, rows, opts) {
     }
     if (opts.preConsumed && used.some((h) => preC(h) > EPS)) note += ` Hóa đơn trước (cùng inbound) đã lấy ${r3(used.reduce((a, h) => a + preC(h), 0))} của (các) dòng này — chỉ tính phần còn lại.`;
     if (grDone && String(status).indexOf('KHỚP') === 0) note += ` Delivered Qty ${delivered} đã bằng SL hóa đơn — hàng đã nhập kho trước, chỉ cần ghi số/ngày hóa đơn.`;
-    if (alloc.length && !unitBad && !isNaN(q) && Math.abs(hadQty - q) > EPS) {
+    if (alloc.length && !unitBad && !isNaN(q) && status !== 'ĐÃ NHẬP KHO ĐỦ' && Math.abs(hadQty - q) > EPS) {
       note += ` Đã ghi Invoice Quantity = ` + (split ? alloc.map((x) => `${x.qty} (${x.r.poV})`).join(' + ') : String(q))
         + (hadQty ? ` (file có sẵn ${hadQty})` : '') + '.';
     }
