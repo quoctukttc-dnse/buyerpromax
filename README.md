@@ -1,4 +1,4 @@
-# Inbound SAP – Đối chiếu hóa đơn (v11.47 — 27 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
+# Inbound SAP – Đối chiếu hóa đơn (v11.48 — 27 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
 
 Trang web tĩnh (1 file `index.html`) xử lý **nhiều hóa đơn cùng lúc**: điền số/ngày hóa đơn vào file
 inbound SAP và đối chiếu số lượng – đơn giá – thành tiền giữa **hóa đơn – inbound – packing list – PO SCAF-SCAX**.
@@ -265,7 +265,7 @@ chính tả + thêm `/1`, `THREAD UNISPUN REC 40/2`, `UNICORE RECYCLED TEX 40 (T
 Kết quả **29/29 KHỚP**, 8 file `INB_1C26TPC-0000526x_04.11.2026.xlsx` mỗi file đúng các dòng PO của nó, Σ Invoice Quantity = Σ Quantity
 (1.222 / 72 / 130 / 18 / 20 / 14 / 1.198 / 2.521), tổng tiền 8 hóa đơn khớp inbound. Không có lệch thật.
 
-## ITL — packing list "Delivery Captured" + inbound nhiều mã invoice cho cùng mã hàng (v11.47)
+## ITL — packing list "Delivery Captured" + inbound nhiều mã invoice cho cùng mã hàng (v11.47–v11.48)
 
 - Hóa đơn Viettel ghi tên đầy đủ `CTY TNHH MTV INTERNATIONAL TRIMMINGS & LABELS` (không có chữ ITL) vẫn nhận là mẫu ITL.
 - Packing list mẫu mới (12.2026): size ghi `<size TQ>/<size quốc tế>` — `7I2O 165/84A/XS - 7 PCS`, `170/88A/S MALL - 41 PCS`,
@@ -273,6 +273,9 @@ Kết quả **29/29 KHỚP**, 8 file `INB_1C26TPC-0000526x_04.11.2026.xlsx` mỗ
   được tách nhóm đúng. Nhóm không chia size (LB 5749 "2pc set") lấy tổng carton làm SL packing list.
 - Cùng mã hàng + PO mà inbound có nhiều mã invoice (VCH101F/TRI0019300: 2HMN và 54A2) → chỉ lấy các dòng mang mã có trong packing
   list, phần còn lại để lại cho hóa đơn khác (không điền số HĐ); ghi chú nêu rõ số dòng bị bỏ. HĐ 3149: 7/7 KHỚP.
+- v11.48 (HĐ 3150): mã nhãn `VSLB4S` tách nhóm carton đúng; sticker ghi mã màu trước size (`QAX XS - 1,510 PCS`, size áo ngực
+  `30D`/`32AA`) đọc được; carton trên packing list không thuộc dòng hóa đơn nào được báo riêng ("Packing list còn 17 carton /
+  112 420 pcs mã VSLB4S … thuộc hóa đơn khác") và không tính vào đối chiếu.
 
 ## Avery Dennison — nhãn giấy, HĐ GTGT Viettel + DELIVERY NOTE theo size (v11.25)
 

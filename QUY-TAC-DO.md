@@ -1447,6 +1447,26 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.48 (05.12.2026) — ITL HĐ 3150: packing list gộp nhiều mã, carton không thuộc hóa đơn; sticker VSLB4S ghi theo mã màu
+
+- Chứng từ: HĐ 1C26TVN#00003150 (01.12.2026, 1 dòng LB 6835 C/3 · TRI0018000 · 3 483 pcs) + PKL DBVN231053 (18 carton: 1 carton
+  LB 6835 và 17 carton sticker `VSLB4S` của 8 PO khác, 112 420 pcs) + inbound 3150_1.xlsx. Lần đầu chạy: LỆCH PKL (PKL 13 110 vs HĐ 3 483).
+- Nguyên nhân: `labelOf` không nhận `VSLB4S` là mã nhãn (không theo dạng `LB 5873` / `VCH101F`) nên 17 carton đó không tách nhóm,
+  toàn bộ dòng size của chúng bị nối vào nhóm LB 6835 phía trước; các dòng `QD2 XS - 300 PCS` / `Q9Z …` được đọc như mã invoice
+  nên size thật của LB 6835 (`XS - 300 PCS …`, không có mã) bị bỏ qua.
+- **Mã nhãn chữ+số khác dạng** (`VSLB4S`): khi dòng đầu carton không có mã dạng `LB nnnn`, lấy token 4–8 ký tự có cả chữ và số
+  (bỏ PO ScaF `TRI0018700`, mã `VN…`, kích thước thùng).
+- **Mã màu toàn chữ trước size** (`QAX XS - 1,510 PCS`, `QBE`, `SFX`, `QPQ`…): sticker VSLB4S ghi mã màu thay cho mã invoice; nhận
+  token 3 chữ làm mã khi nó lặp lại ≥ 2 dòng size trong nhóm (hoặc nhóm chỉ có 1 dòng size), trừ PCS/SET/CTN/PO… Size áo ngực bắt
+  đầu bằng số (`30D`, `32AA`, `32D3`, `44DD`) nay đọc được ở dạng `<mã> <size> - n PCS`.
+- **Mã trong Specification inbound** `…/2HMN#QAX-China/` nay lấy cả mã invoice (2HMN) và mã màu (QAX) để lọc / thu hẹp dòng inbound
+  theo packing list; ghi chú "Inbound có N mã invoice…" chỉ liệt kê mã invoice.
+- **Carton không thuộc hóa đơn**: sau khi đối chiếu, nhóm carton nào trên packing list không ghép với dòng hóa đơn nào → log
+  "ℹ Packing list còn 17 carton / 112 420 pcs mã VSLB4S (PO …) không có trên hóa đơn này — thuộc hóa đơn khác, không tính vào đối
+  chiếu" (cảnh báo, không đổi trạng thái).
+- Kiểm thử: HĐ 3150 → KHỚP (inbound 3 483 = PKL 3 483 = HĐ, từng size khớp), Σ 2 486 862; HĐ 3149 (7/7), HĐ 819 không đổi;
+  PKL ITL kiểu cũ (`54A2 XS - 100 PCS`) đọc như cũ.
+
 ## Thay đổi của v11.47 (05.12.2026) — ITL: packing list "Delivery Captured" mới + inbound có nhiều mã invoice cho cùng mã hàng (HĐ 3149)
 
 - Chứng từ: HĐ 1C26TVN#00003149 (01.12.2026, 7 dòng) + PKL DBVN231069 (mẫu "Delivery Captured" mới của ITL) + inbound 3149.xlsx

@@ -115,7 +115,7 @@ code{background:var(--brand-soft);padding:1px 5px;border-radius:4px;font-size:12
 </head>
 <body>
 <div class="wrap">
-  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.47 · 05.12.2026 · 27 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
+  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.48 · 05.12.2026 · 27 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
   <p class="sub" style="margin-bottom:8px">Công cụ phụ: <a href="order.html"><b>Điền order form supplier từ PO SCAVI</b></a> (Avery Lands' End ID Label · size / care label form) — trang riêng, không ảnh hưởng phần đối chiếu.</p>
   <p class="sub">Kéo cả thư mục (nhiều hóa đơn) vào đây. Công cụ tự nhận diện <b>chủ hàng</b> và loại file — trimming (hóa đơn PDF của ITL, Inkava, Thiên Gia), vải (chứng từ Excel của Techwork, New Style–BLAO, Quanzhou Hengyu, J&amp;H Yubo) và <b>mọi chủ hàng khác</b> bằng bộ đọc chung (Excel/PDF có bảng hàng: Capital, Carvico, Celeb, Cheung Hing, Derun, Stretchline, Pioneer, PT Winner, Hoa Nghiêm, Freetex…) — ghép thành từng bộ rồi đối chiếu. Chưa có inbound thì xuất <b>danh sách PO</b> để tạo trên SAP; chưa có packing list thì chỉ đối chiếu với hóa đơn. PDF dạng ảnh (scan) được OCR ngay trong trình duyệt (cần mạng, kết quả gắn nhãn để kiểm tra kỹ); file .xls và Word .doc (97-2003) được đọc ngay trong trình duyệt; chủ hàng chưa được huấn luyện thì công cụ cảnh báo và đề nghị liên hệ người phụ trách. Mọi xử lý chạy trong trình duyệt.</p>
 
@@ -5067,7 +5067,12 @@ const RE_JUNK = /(CTN\s*No|Our Ref|Label Ref|Description of|Measure|Colour|Custo
 // Label Ref của một dòng hàng: ưu tiên mã có khoảng trắng (LB 5873) để không nhầm với Our Ref (VN090131)
 function labelOf(line) {
   const cands = [...line.matchAll(/\b([A-Z]{2,3})(\s?)(\d{3,6}[A-Z]?)\b/g)];   // LB 5873 · VCH101F (ITL 12.2026: mã nhãn có chữ đuôi)
-  if (!cands.length) return null;
+  if (!cands.length) {
+    /* mã nhãn chữ+số không theo dạng trên (VSLB4S — ITL PKL DBVN231053): token 4–8 ký tự có cả chữ và số,
+       không phải PO ScaF (TRI0018700), không phải kích thước thùng (52*25*27) */
+    const alt = (line.match(/\b[A-Z]{2,5}\d[A-Z0-9]{0,4}\b/g) || []).filter((t) => !/^[A-Z]{2,4}\d{6,}$/.test(t) && !/^VN\d/.test(t) && !/^PO\d/.test(t));
+    return alt.length ? norm(alt[0]) : null;
+  }
   const spaced = cands.filter((m) => m[2]);
   const notVN = (spaced.length ? spaced : cands).filter((m) => m[1] !== 'VN');
   const pick = (notVN.length ? notVN : (spaced.length ? spaced : cands))[0];
@@ -5127,10 +5132,18 @@ function parsePacking(lines) {
     };
     let found = false, m;
     // <mã invoice> <size> - <số lượng> PCS ; mã invoice luôn có cả chữ và số (54A2, 7VWB…)
-    const re = /\b([A-Z0-9]{3,6})\s+([A-Z][A-Z0-9\/\- ]{0,18}?)\s*-\s*([\d.,]+)\s*PCS/g;
+    /* mã màu toàn chữ (QAX, QBE, SFX… — ITL PKL DBVN231053, sticker VSLB4S) đứng trước size như mã invoice:
+       chỉ nhận khi cùng một token 3 chữ lặp lại ≥ 2 dòng size trong nhóm (hoặc nhóm chỉ có 1 dòng size) */
+    const STOP = /^(PCS|SET|SETS|CTN|PO|KG|CM|MM|NEW|TAG|VN)$/;
+    const cnt = {};
+    for (const mm of t.matchAll(/\b([A-Z]{3})\s+(\d{2}[A-Z]{1,3}\d?|[A-Z]{1,4})\s*-\s*[\d.,]+\s*PCS/g)) if (!STOP.test(mm[1])) cnt[mm[1]] = (cnt[mm[1]] || 0) + 1;
+    const nPcs = (t.match(/\bPCS\b/g) || []).length;
+    const colourCodes = new Set(Object.keys(cnt).filter((c) => cnt[c] >= 2 || (cnt[c] === 1 && nPcs === 1)));
+    // size áo ngực (30D, 32AA, 32D3) bắt đầu bằng số; size thường bắt đầu bằng chữ
+    const re = /\b([A-Z0-9]{3,6})\s+(\d{2}[A-Z]{1,3}\d?|[A-Z][A-Z0-9\/\- ]{0,18}?)\s*-\s*([\d.,]+)\s*PCS/g;
     while ((m = re.exec(t))) {
       const code = m[1].toUpperCase(), rawSize = m[2];
-      const okCode = /[A-Z]/.test(code) && /[0-9]/.test(code);
+      const okCode = (/[A-Z]/.test(code) && /[0-9]/.test(code)) || colourCodes.has(code);
       const okSize = !/[A-Z]{2}\s?\d{3,6}/.test(rawSize);   // tránh nuốt nhầm "LB 5874" vào phần size
       if (okCode && okSize) { if (add(code, rawSize, num(m[3]))) found = true; }
       else re.lastIndex = m.index + 1;                       // bỏ qua, dò lại từ ký tự kế tiếp
@@ -6329,6 +6342,7 @@ function analyze(inv, pkl, rows, po, pklx) {
     }
   }
 
+  const pklUsed = new Set();   // nhóm carton packing list đã ghép được với dòng hóa đơn
   for (const R of resolved) {
     const { it, rp } = R;
     it.poScax = rp.scax; it.poVia = rp.via;
@@ -6653,8 +6667,9 @@ function analyze(inv, pkl, rows, po, pklx) {
 
     let pklSize = {}, pklTotal = 0; const pklCodesUsed = new Set();
     const pklFromX = !!(xRows && xRows.length);
-    const pklCodeOf = (h) => (h.spec.match(/\/([A-Z0-9]{3,6})#/) || [])[1];
-    const pklCodes = [...new Set(hit.map(pklCodeOf).filter(Boolean))];
+    // mã trong Specification inbound: ".../2HMN#QAX-China/" → mã invoice 2HMN + mã màu QAX (PKL sticker VSLB4S ghi theo mã màu)
+    const pklKeysOf = (h) => { const m = h.spec.match(/\/([A-Z0-9]{3,6})#([A-Z0-9]{2,4})?/); return m ? [m[1]].concat(m[2] ? [m[2]] : []) : []; };
+    const pklCodes = [...new Set([].concat(...hit.map(pklKeysOf)))];
     let codeNarrow = '';
     // packing list PDF
     if (pkl && !pklFromX) {
@@ -6665,6 +6680,7 @@ function analyze(inv, pkl, rows, po, pklx) {
       if (!pg.length) pg = cand.filter((g) => !g.po && !g.poSap);
       if (!pg.length) pg = cand;
       pg.forEach((g) => {
+        pklUsed.add(g);
         // packing list không chia size cho mã này (ITL LB 5749 "2pc set", 14.566 pcs một dòng) → vẫn lấy tổng carton để so với hóa đơn
         if (!Object.keys(g.inv).length && g.qty > 0) { pklSize['?'] = (pklSize['?'] || 0) + g.qty; return; }
         Object.entries(g.inv).forEach(([code, sizes]) => {
@@ -6677,10 +6693,13 @@ function analyze(inv, pkl, rows, po, pklx) {
       pklTotal = Object.values(pklSize).reduce((a, b) => a + b, 0);
       /* ITL (HĐ 3149): cùng item + PO trong inbound có nhiều mã invoice (VCH101F/TRI0019300: 2HMN và 54A2) nhưng hóa đơn này
          chỉ giao phần mã có trong packing list → chỉ lấy các dòng inbound mang mã đó; phần còn lại thuộc hóa đơn khác */
-      if (pklCodesUsed.size && pklCodes.length > 1 && hit.length > 1 && pklCodes.some((c) => !pklCodesUsed.has(c))) {
-        const keep = hit.filter((h) => { const c = pklCodeOf(h); return !c || pklCodesUsed.has(c); });
+      const rowInPkl = (h) => { const k = pklKeysOf(h); return !k.length || k.some((c) => pklCodesUsed.has(c)); };
+      if (pklCodesUsed.size && pklCodes.length > 1 && hit.length > 1 && hit.some((h) => !rowInPkl(h))) {
+        const keep = hit.filter(rowInPkl);
         if (keep.length && keep.length < hit.length) {
-          codeNarrow = `Inbound có ${pklCodes.length} mã invoice cho mã hàng này (${pklCodes.join(', ')}) — chỉ lấy ${hit.length - keep.length === 1 ? 'dòng' : 'các dòng'} mã ${[...pklCodesUsed].join(', ')} theo packing list, bỏ ${hit.length - keep.length} dòng mã khác. `;
+          const invCodes = [...new Set(hit.concat(keep).map((h) => pklKeysOf(h)[0]).filter(Boolean))];
+          const shown = invCodes.length > 1 ? invCodes : pklCodes;
+          codeNarrow = `Inbound có ${shown.length} mã invoice cho mã hàng này (${shown.join(', ')}) — chỉ lấy ${hit.length - keep.length === 1 ? 'dòng' : 'các dòng'} mã ${[...pklCodesUsed].join(', ')} theo packing list, bỏ ${hit.length - keep.length} dòng mã khác. `;
           hit = keep;
         }
       }
@@ -6814,6 +6833,15 @@ function analyze(inv, pkl, rows, po, pklx) {
     otherDiff: otherLines.reduce((a, l) => a + amtOf(l), 0),
     hasInb: !!rows,
   };
+  /* carton trên packing list không thuộc dòng hóa đơn nào (ITL PKL DBVN231053: 23 carton VSLB4S đi cùng HĐ 3150 chỉ có LB 6835)
+     → cảnh báo để buyer biết phần đó chờ hóa đơn khác, không tính vào đối chiếu */
+  if (pkl && pkl.length) {
+    const extra = pkl.filter((g) => !pklUsed.has(g) && g.qty > 0);
+    if (extra.length) {
+      VAL.pklExtra = { n: extra.length, qty: extra.reduce((a, g) => a + g.qty, 0),
+        labels: [...new Set(extra.map((g) => g.label))], pos: [...new Set(extra.map((g) => g.poSap || g.po).filter(Boolean))] };
+    }
+  }
   return { lines, VAL };
 }
 
@@ -7002,6 +7030,8 @@ async function run() {
       if (VAL.valueBad) log(`  ⚠ SAI GIÁ TRỊ — lệch ${fmt(VAL.valueDiff)}: ` + VAL.valueLines.map((l) => `${l.it.code}/${l.it.po}`).join(', '), 'err');
       if (bad.length && !VAL.valueBad) log(`  ${bad.length} dòng cần xem lại: ` + bad.map((l) => `${l.it.code}/${l.it.po} (${l.status})`).join(', '), 'err');
       if (!bad.length && rows) log('  Khớp toàn bộ.', 'ok');
+      if (VAL.pklExtra) log(`  ℹ Packing list còn ${VAL.pklExtra.n} carton / ${fmt(VAL.pklExtra.qty)} pcs mã ${VAL.pklExtra.labels.join(', ')}`
+        + (VAL.pklExtra.pos.length ? ` (PO ${VAL.pklExtra.pos.join(', ')})` : '') + ' không có trên hóa đơn này — thuộc hóa đơn khác, không tính vào đối chiếu.', 'warn');
 
       if (rows) {
         const stamp = `${String(inv.invNo || 'CHUA-CO-SO-HD').replace(/[#\\\/:*?"<>|&]/g, '-')}_${inv.invDate}`;
