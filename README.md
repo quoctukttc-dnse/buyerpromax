@@ -1,4 +1,4 @@
-# Inbound SAP – Đối chiếu hóa đơn (v11.46 — 27 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
+# Inbound SAP – Đối chiếu hóa đơn (v11.47 — 27 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
 
 Trang web tĩnh (1 file `index.html`) xử lý **nhiều hóa đơn cùng lúc**: điền số/ngày hóa đơn vào file
 inbound SAP và đối chiếu số lượng – đơn giá – thành tiền giữa **hóa đơn – inbound – packing list – PO SCAF-SCAX**.
@@ -264,6 +264,15 @@ chính tả + thêm `/1`, `THREAD UNISPUN REC 40/2`, `UNICORE RECYCLED TEX 40 (T
 (`UNITEX` + `200D`, `UNISPUN` + `40` + `2`, `UNICORE` + `TEX` + `40`) rồi chấm màu (`G17C` ↔ cột Color `G17C BLUE`); Cuộn ↔ ROL.
 Kết quả **29/29 KHỚP**, 8 file `INB_1C26TPC-0000526x_04.11.2026.xlsx` mỗi file đúng các dòng PO của nó, Σ Invoice Quantity = Σ Quantity
 (1.222 / 72 / 130 / 18 / 20 / 14 / 1.198 / 2.521), tổng tiền 8 hóa đơn khớp inbound. Không có lệch thật.
+
+## ITL — packing list "Delivery Captured" + inbound nhiều mã invoice cho cùng mã hàng (v11.47)
+
+- Hóa đơn Viettel ghi tên đầy đủ `CTY TNHH MTV INTERNATIONAL TRIMMINGS & LABELS` (không có chữ ITL) vẫn nhận là mẫu ITL.
+- Packing list mẫu mới (12.2026): size ghi `<size TQ>/<size quốc tế>` — `7I2O 165/84A/XS - 7 PCS`, `170/88A/S MALL - 41 PCS`,
+  `B75 (适用 …)/SMALL - 386 PCS` — quy về XS/S/M/L/XL, kèm mã invoice (2HMN, 34Y5…) của từng dòng; mã nhãn có chữ đuôi (`VCH101F`)
+  được tách nhóm đúng. Nhóm không chia size (LB 5749 "2pc set") lấy tổng carton làm SL packing list.
+- Cùng mã hàng + PO mà inbound có nhiều mã invoice (VCH101F/TRI0019300: 2HMN và 54A2) → chỉ lấy các dòng mang mã có trong packing
+  list, phần còn lại để lại cho hóa đơn khác (không điền số HĐ); ghi chú nêu rõ số dòng bị bỏ. HĐ 3149: 7/7 KHỚP.
 
 ## Avery Dennison — nhãn giấy, HĐ GTGT Viettel + DELIVERY NOTE theo size (v11.25)
 

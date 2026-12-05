@@ -1447,6 +1447,27 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.47 (05.12.2026) — ITL: packing list "Delivery Captured" mới + inbound có nhiều mã invoice cho cùng mã hàng (HĐ 3149)
+
+- Chứng từ: HĐ 1C26TVN#00003149 (01.12.2026, 7 dòng) + PKL DBVN231069 (mẫu "Delivery Captured" mới của ITL) + inbound 3149.xlsx
+  (500 dòng). Lần đầu chạy: tên chủ hàng `CTY TNHH MTV INTERNATIONAL TRIMMINGS &LABELS` bị báo "chưa huấn luyện", PKL chỉ nhận
+  được 2/8 carton, 1 dòng LỆCH SL.
+- **Tên chủ hàng:** mẫu ITL nhận thêm `INTERNATIONAL TRIMMINGS` (hóa đơn Viettel ghi tên đầy đủ, không có chữ ITL).
+- **Mã nhãn có chữ đuôi** (`VCH101F`): `labelOf` cho phép một chữ cái sau phần số (`LB 5873`, `LB07780`, `VCH101F`), nên dòng đầu
+  carton của VCH101F được nhận là nhóm mới — trước đây size của các carton này bị cộng nhầm vào nhóm LB 5749 / LB 07780 phía trước.
+- **Bảng size kiểu mới** (chỉ áp dụng khi nhóm có dấu hiệu layout này): size ghi `<size TQ>/<size quốc tế>` — `7I2O 165/84A/XS - 7 PCS`,
+  `170/88A/S MALL - 41 PCS` (chữ SMALL bị tách dòng), `B75 (适用 C70, D70, A75) /SMALL - 386 PCS`. Lấy phần sau dấu `/` cuối, nối mảnh
+  chữ kế tiếp nếu thành SMALL / MED / LARGE, quy về XS/S/M/L/XL. Mã invoice (2HMN, 34Y5, 7I2O…) lấy từ token chữ+số 3–6 ký tự đầu
+  tiên trong đoạn text kể từ dòng size trước (bỏ mã nhãn, số carton, mã VN…); không có thì để `?`.
+- **Nhóm không chia size** (LB 5749 "2pc set", 14 566 pcs một dòng): lấy tổng carton làm SL packing list (trước đây PKL = 0, không so được).
+  Dòng size không ghi mã invoice (`?`) không còn bị lọc rớt khi inbound có mã.
+- **Inbound có nhiều mã invoice cho cùng mã hàng + PO** (VCH101F/TRI0019300: 4 dòng 2HMN = 1 426 và 4 dòng 54A2 = 1 519, hóa đơn
+  1 426): nếu packing list chỉ có một phần mã → chỉ lấy các dòng inbound mang mã đó, phần còn lại thuộc hóa đơn khác (không điền
+  số HĐ). Ghi chú "Inbound có 2 mã invoice cho mã hàng này (2HMN, 54A2) — chỉ lấy các dòng mã 2HMN theo packing list, bỏ 4 dòng mã khác".
+  Trước đây dòng này LỆCH SL (inbound 2 945 vs HĐ 1 426).
+- Kiểm thử: HĐ 3149 → 7/7 KHỚP, PKL khớp từng size (88VL top/bottom 63+63 = XS 126…), file INB 34 dòng, Σ 5 734 072 = hóa đơn;
+  HĐ 819 / HĐ 750 (Inkava) không đổi; PKL ITL kiểu cũ (`54A2 XS - 100 PCS`, `LB 6742 XS - 100 PCS`) đọc như cũ.
+
 ## Thay đổi của v11.46 (01.12.2026) — PO đã nhận đủ mà hóa đơn vẫn ghi → "ĐÃ NHẬP KHO ĐỦ", không còn KHỚP (Inkava HĐ 819)
 
 - Phản hồi: HĐ 1C26TKV#00000819 + ZMME0032 (01.12): PO 4500022228 hai mã ARN-SS27-011755 / 011885 Quantity 4, Delivered 4, Remain 0,
