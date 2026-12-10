@@ -551,7 +551,13 @@ function parseInvoice(lines) {
       else { pendingCode = code; cur = null; buf = [L]; }
     }
 
-    const mq = L.match(reQty);
+    /* HĐ 3193 (ITL 12.2026): cột ĐVT để trống — "… / VCH101F // TRI0018900 480 542 260.160" → không có chữ Cái/PCS trước
+       3 số; lấy 3 số cuối dòng khi dòng có "//" hoặc PO SAP và SL × đơn giá = thành tiền */
+    let mq = L.match(reQty);
+    if (!mq && (L.includes('//') || /\b[A-Z]{2,6}\d{7}\b/.test(L) || pendingCode)) {
+      const m3 = L.match(/(?:^|\s)([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s*$/);
+      if (m3 && Math.abs(num(m3[1]) * num(m3[2]) - num(m3[3])) <= Math.max(1, num(m3[3]) * 0.001)) mq = m3;
+    }
     if (mq) {
       cur = {
         code: pendingCode || '', po: pendingPo || '', text: buf.concat([L]).join(' '),
@@ -1492,6 +1498,12 @@ async function acceptFilesNow(list) {
   $('#detect').textContent = (unknown.length ? 'Không nhận diện được: ' + unknown.join(', ') : '') + (notices.length ? (unknown.length ? ' · ' : '') + notices.join(' · ') : '')
     + (unknown.length || notices.some((n) => /không đọc được|chưa hỗ trợ|scan/i.test(n)) ? ` · Nếu đây là chứng từ của chủ hàng mới, vui lòng liên hệ ${contactText()} để được bổ sung.` : '');
   await buildGroups();
+  /* hóa đơn đọc được số/ngày nhưng không nhận ra dòng hàng nào → trước đây trang im lặng ("0 hóa đơn"), buyer không biết vì sao */
+  const empty = STATE.items.filter((x) => x.kind === 'inv' && x.inv && !(x.inv.items || []).length);
+  if (empty.length) {
+    const t = empty.map((x) => `${x.file.name}${x.inv.invNo ? ` (${x.inv.invNo})` : ''}: không nhận ra dòng hàng nào trên hóa đơn`).join(' · ');
+    $('#detect').textContent = ($('#detect').textContent ? $('#detect').textContent + ' · ' : '') + t + ` — mẫu hóa đơn mới? Vui lòng liên hệ ${contactText()} và gửi kèm bộ chứng từ.`;
+  }
   // chỉ chọn sẵn các hóa đơn vừa được bổ sung file (thêm inbound cho hóa đơn nào thì chạy hóa đơn đó)
   const touched = STATE.groups.filter((g) => [g.inv, g.pkl, g.inb].some((x) => x && fresh.has(x.key)));
   if (touched.length && touched.length < STATE.groups.length) {

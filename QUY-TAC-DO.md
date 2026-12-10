@@ -1447,6 +1447,19 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.49 (10.12.2026) — hóa đơn ITL bỏ trống cột ĐVT → trang "không có dữ liệu" (HĐ 3193)
+
+- Phản hồi: thả HĐ 1C26TVN#00003193 + PKL DBVN231109 + inbound 3193.xlsx lên trang thì không hiện gì (0 hóa đơn), các bộ khác chạy
+  bình thường. Nguyên nhân: dòng hàng trên hóa đơn này **không có chữ ĐVT** — `1 Nhãn giấy đã in/ VCH101F // TRI0018900 480 542 260.160`
+  (các hóa đơn ITL trước ghi `… Cái 882 996 878.472`), bộ đọc dòng hàng bắt theo `<ĐVT> <SL> <đơn giá> <thành tiền>` nên không nhận
+  được dòng nào → hóa đơn không có dòng hàng → không tạo được bộ chứng từ, trang im lặng.
+- `parseInvoice` (nhánh ITL): khi không bắt được theo ĐVT mà dòng có `//` hoặc PO SAP, lấy **3 số cuối dòng** nếu SL × đơn giá = thành
+  tiền (sai số ≤ 0,1 %). Dòng ghi ĐVT vẫn đọc như cũ.
+- Hóa đơn đọc được số/ngày nhưng **không nhận ra dòng hàng nào** nay báo rõ ở dòng nhận diện: "`<file>` (1C26TVN#…): không nhận ra dòng hàng
+  nào trên hóa đơn — mẫu hóa đơn mới? Vui lòng liên hệ …" thay vì im lặng.
+- Kiểm thử: HĐ 3193 → 4/4 KHỚP (VCH101F · TRI0018900 480, TRI0019300 1 519, TRI0020300 465, TRI0021500 65; Σ 1 370 718); dòng
+  TRI0019300 lấy đúng 4 dòng inbound mã 54A2 (phần bù của HĐ 3149 đã lấy mã 2HMN); packing list khớp từng size; file INB 20 dòng.
+
 ## Thay đổi của v11.48 (05.12.2026) — ITL HĐ 3150: packing list gộp nhiều mã, carton không thuộc hóa đơn; sticker VSLB4S ghi theo mã màu
 
 - Chứng từ: HĐ 1C26TVN#00003150 (01.12.2026, 1 dòng LB 6835 C/3 · TRI0018000 · 3 483 pcs) + PKL DBVN231053 (18 carton: 1 carton

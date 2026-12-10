@@ -115,7 +115,7 @@ code{background:var(--brand-soft);padding:1px 5px;border-radius:4px;font-size:12
 </head>
 <body>
 <div class="wrap">
-  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.48 · 05.12.2026 · 27 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
+  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.49 · 10.12.2026 · 27 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
   <p class="sub" style="margin-bottom:8px">Công cụ phụ: <a href="order.html"><b>Điền order form supplier từ PO SCAVI</b></a> (Avery Lands' End ID Label · size / care label form) — trang riêng, không ảnh hưởng phần đối chiếu.</p>
   <p class="sub">Kéo cả thư mục (nhiều hóa đơn) vào đây. Công cụ tự nhận diện <b>chủ hàng</b> và loại file — trimming (hóa đơn PDF của ITL, Inkava, Thiên Gia), vải (chứng từ Excel của Techwork, New Style–BLAO, Quanzhou Hengyu, J&amp;H Yubo) và <b>mọi chủ hàng khác</b> bằng bộ đọc chung (Excel/PDF có bảng hàng: Capital, Carvico, Celeb, Cheung Hing, Derun, Stretchline, Pioneer, PT Winner, Hoa Nghiêm, Freetex…) — ghép thành từng bộ rồi đối chiếu. Chưa có inbound thì xuất <b>danh sách PO</b> để tạo trên SAP; chưa có packing list thì chỉ đối chiếu với hóa đơn. PDF dạng ảnh (scan) được OCR ngay trong trình duyệt (cần mạng, kết quả gắn nhãn để kiểm tra kỹ); file .xls và Word .doc (97-2003) được đọc ngay trong trình duyệt; chủ hàng chưa được huấn luyện thì công cụ cảnh báo và đề nghị liên hệ người phụ trách. Mọi xử lý chạy trong trình duyệt.</p>
 
@@ -4976,7 +4976,13 @@ function parseInvoice(lines) {
       else { pendingCode = code; cur = null; buf = [L]; }
     }
 
-    const mq = L.match(reQty);
+    /* HĐ 3193 (ITL 12.2026): cột ĐVT để trống — "… / VCH101F // TRI0018900 480 542 260.160" → không có chữ Cái/PCS trước
+       3 số; lấy 3 số cuối dòng khi dòng có "//" hoặc PO SAP và SL × đơn giá = thành tiền */
+    let mq = L.match(reQty);
+    if (!mq && (L.includes('//') || /\b[A-Z]{2,6}\d{7}\b/.test(L) || pendingCode)) {
+      const m3 = L.match(/(?:^|\s)([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s*$/);
+      if (m3 && Math.abs(num(m3[1]) * num(m3[2]) - num(m3[3])) <= Math.max(1, num(m3[3]) * 0.001)) mq = m3;
+    }
     if (mq) {
       cur = {
         code: pendingCode || '', po: pendingPo || '', text: buf.concat([L]).join(' '),
@@ -5917,6 +5923,12 @@ async function acceptFilesNow(list) {
   $('#detect').textContent = (unknown.length ? 'Không nhận diện được: ' + unknown.join(', ') : '') + (notices.length ? (unknown.length ? ' · ' : '') + notices.join(' · ') : '')
     + (unknown.length || notices.some((n) => /không đọc được|chưa hỗ trợ|scan/i.test(n)) ? ` · Nếu đây là chứng từ của chủ hàng mới, vui lòng liên hệ ${contactText()} để được bổ sung.` : '');
   await buildGroups();
+  /* hóa đơn đọc được số/ngày nhưng không nhận ra dòng hàng nào → trước đây trang im lặng ("0 hóa đơn"), buyer không biết vì sao */
+  const empty = STATE.items.filter((x) => x.kind === 'inv' && x.inv && !(x.inv.items || []).length);
+  if (empty.length) {
+    const t = empty.map((x) => `${x.file.name}${x.inv.invNo ? ` (${x.inv.invNo})` : ''}: không nhận ra dòng hàng nào trên hóa đơn`).join(' · ');
+    $('#detect').textContent = ($('#detect').textContent ? $('#detect').textContent + ' · ' : '') + t + ` — mẫu hóa đơn mới? Vui lòng liên hệ ${contactText()} và gửi kèm bộ chứng từ.`;
+  }
   // chỉ chọn sẵn các hóa đơn vừa được bổ sung file (thêm inbound cho hóa đơn nào thì chạy hóa đơn đó)
   const touched = STATE.groups.filter((g) => [g.inv, g.pkl, g.inb].some((x) => x && fresh.has(x.key)));
   if (touched.length && touched.length < STATE.groups.length) {
