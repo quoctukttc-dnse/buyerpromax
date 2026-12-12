@@ -1447,6 +1447,31 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.50 (12.12.2026) — Jin Sung Global (vải Hàn Quốc): một file IN&PA + PA, điền thêm trọng lượng / số kiện
+
+Lô **JSPI-26292-2** (10.12.2026, 10 dòng, 20.162 yds, 50 kiện, G.W 2.303,2 kg) của **Jin Sung Global Co., Ltd** gửi một file `.xlsx`
+duy nhất: sheet `IN&PA` = COMMERCIAL INVOICE + PACKING LIST (cùng bảng `PURCHASE ORDER N0. | COLOUR | QUANTITY | UNIT PRICE | AMOUNT`,
+mã vải `JS-26070A` / `JS-26070A(PRINT)` / `JS-6923B` ở cột không tiêu đề), sheet `PA` = PACKING DETAILS theo màu (mỗi kiện một dòng
+R/No + dòng YDS; NET / GROSS kg, ROLL, YRDS; `COLOR TOTAL` cuối mỗi màu). Bộ đọc chung trước đây đọc ra 12 dòng, ngày `52.07.0000`,
+không có packing list và báo SAI GIÁ TRỊ.
+
+1. **Nhận diện** — file có `JIN SUNG` + `COMMERCIAL INVOICE` → mẫu riêng `JINSUNG` (chủ hàng "Jin Sung Global", đã huấn luyện).
+2. **Hóa đơn** — số + ngày lấy ở các ô dưới "8. No. & Date of Invoice" (`JSPI-26292-2`, `DEC.10, 2026` → 10.12.2026); dòng hàng từ
+   dòng tiêu đề `PURCHASE ORDER N0.` đến `TOTAL` (tổng SL / tổng tiền lấy ở dòng TOTAL); đơn vị YD, USD, giá đã gồm hết (không phụ phí).
+   Hậu tố `(PRINT)` bỏ khi so mã vải với inbound (`FB 03953#JS- 26070A PRINTED`).
+3. **Packing list theo màu** — sheet `PA` không ghi PO; một màu có thể chia cho nhiều PO trên hóa đơn (COCONUT WHITE = JSU0011000
+   2.508 + JSU0011600 210 + JSU0012100 420 = 3.138 yds). Vì vậy SL packing list của màu được so với **tổng các dòng hóa đơn cùng mã
+   vải + màu** (cơ chế `pkl.sumDoc`, trước chỉ dùng cho bộ đọc chung); cột "SL packing" trên báo cáo ghi tổng của màu.
+4. **Trọng lượng + số kiện** — G.W (kg) và số kiện của màu chia cho các dòng hóa đơn theo tỷ lệ yds: trọng lượng làm tròn 2 số lẻ
+   (phần dư dồn vào dòng lớn nhất, tổng vẫn đúng 2.303,2 kg); số kiện là số nguyên theo phần dư lớn nhất (tổng đúng 50 kiện). Ghi vào
+   `Total Weight` / `Unit of Weight` = KG / `Number of Packages` của dòng inbound (nhận cột theo tên tiêu đề, file không có cột thì bỏ
+   qua). Dòng có phần yds quá nhỏ chia ra **0 kiện** (JSU0011600 COCONUT WHITE 210 yds; JSU0012000 BLACK 157 yds) → ghi chú ⚠ để buyer
+   tự quyết cách chia. `Bill of Lading` để trống: chứng từ chỉ ghi chuyến bay VJ879 12.12.2026, không có số vận đơn.
+5. **Kết quả** — 10/10 dòng KHỚP (7 dòng vượt PO nhưng trong Over Tolerance Qty), tiền 44.915,20 USD khớp; file INB điền số/ngày
+   hóa đơn, Invoice Quantity, Total Weight, Number of Packages cho 10 dòng.
+
+---
+
 ## Thay đổi của v11.49 (10.12.2026) — hóa đơn ITL bỏ trống cột ĐVT → trang "không có dữ liệu" (HĐ 3193)
 
 - Phản hồi: thả HĐ 1C26TVN#00003193 + PKL DBVN231109 + inbound 3193.xlsx lên trang thì không hiện gì (0 hóa đơn), các bộ khác chạy

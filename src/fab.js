@@ -227,7 +227,8 @@ function fabProfile(wb) {
   if (/SCAVI\s*CODE/.test(t) && /PACKING LIST/.test(t)) return 'YUBO';
   if (/CELEB\s*TEXTILES/.test(t) && /INVOICE\s*NO/.test(t) && /PO\s*NO\./.test(t) && /DESCRIPTION OF GOODS/.test(t)) return 'CELEB';
   if (/CHEUNG\s*HING/.test(t) && /INVOICE/.test(t) && /UNIT\s*PRICE/.test(t) && /DESCRIPTION/.test(t) && !/PACKING\s*LIST/.test(t)) return 'CHEUNGHING';
-  if (/UNITEX/.test(t) && /QUALITY\s*P\/N/.test(t)) return 'UNITEX';   // có hoặc không có cột CUSTOMER PO. (HĐ FJ20261027928: PO ở cột CUSTOMER COLOR P/N)
+  if (/UNITEX/.test(t) && /QUALITY\s*P\/N/.test(t)) return 'UNITEX';
+  if (/JIN\s*SUNG/.test(t) && /COMMERCIAL\s*INVOICE/.test(t)) return 'JINSUNG';   // Jin Sung Global (Hàn Quốc): một file IN&PA + PA   // có hoặc không có cột CUSTOMER PO. (HĐ FJ20261027928: PO ở cột CUSTOMER COLOR P/N)
   return '';
 }
 
@@ -2364,6 +2365,123 @@ function expandBySizes(inv, pkl) {
   inv.items = out;
 }
 
+/* =====================  JIN SUNG GLOBAL (vải, Hàn Quốc)  =====================
+   Một file .xlsx: sheet "IN&PA" = COMMERCIAL INVOICE + PACKING LIST (cùng bảng PO | COLOUR | QUANTITY (yds) | UNIT PRICE |
+   AMOUNT | mã vải ở cột không tiêu đề), sheet "PA" = PACKING DETAILS theo màu: mỗi kiện (C/NO) một dòng R/No + dòng YDS,
+   NET / GROSS (kg) / ROLL / YRDS ghi ở dòng R/No; "COLOR TOTAL" cuối mỗi màu. Packing list KHÔNG ghi PO — một màu có thể
+   chia cho nhiều PO trên hóa đơn (COCONUT WHITE: JSU0011000 2.508 + JSU0011600 210 + JSU0012100 420 = 3.138) nên so tổng
+   các dòng hóa đơn cùng màu + mã vải với COLOR TOTAL (pkl.sumDoc). Trọng lượng (gross) và số kiện của màu chia cho các PO
+   theo tỷ lệ yds (số kiện làm tròn theo phần dư lớn nhất) để điền Total Weight / Number of Packages trên inbound.
+   Lô JSPI-26292-2 (10.12.2026): 10 dòng, 20.162 yds, 50 kiện, G.W 2.303,2 kg. */
+function readJinsung(wb) {
+  const hasTxt = (ws, re, n) => { for (let r = 1; r <= Math.min(n || 12, ws.rowCount); r++) if (re.test(rowText(ws, r))) return true; return false; };
+  const wi = wb.worksheets.find((w) => hasTxt(w, /COMMERCIAL\s*INVOICE/i, 6)) || wb.worksheets[0];
+  const wp = wb.worksheets.find((w) => hasTxt(w, /PACKING\s*DETAILS/i, 6));
+  const yh = yearHintOf(wb);
+  /* số + ngày hóa đơn: ô "8. No. & Date of Invoice" → các dòng dưới, cùng cột trở đi: "JSPI-26292-2" … "DEC.10, 2026" */
+  let no = '', invDate = '';
+  const rLab = findRow(wi, /No\.?\s*&\s*Date\s*of\s*Invoice/i, 20);
+  if (rLab) {
+    const c0 = colBy(wi, rLab, /No\.?\s*&\s*Date\s*of\s*Invoice/i);
+    for (let r = rLab + 1; r <= rLab + 4 && (!no || !invDate); r++) {
+      for (let c = c0; c <= c0 + 8; c++) {
+        const v = V(wi, r, c), t = T(wi, r, c);
+        if (!t || /^\d+\.\s*[A-Z]/i.test(t)) continue;   // "9.No. & Date of L/C"
+        const d = parseDateCell(v instanceof Date || typeof v === 'number' ? v : t, yh);
+        if (d && !invDate) invDate = d;
+        else if (!no && /[A-Z]{2,6}-?\d{3,}/i.test(t)) no = t.trim();
+      }
+    }
+  }
+  /* dòng hàng: PURCHASE ORDER N0. | COLOUR | QUANTITY | UNIT PRICE | AMOUNT | <mã vải> (không tiêu đề) */
+  const hr = findRow(wi, /PURCHASE\s*ORDER\s*N[O0]/i, 80);
+  const C = {
+    po: colBy(wi, hr, /PURCHASE\s*ORDER/i), color: colBy(wi, hr, /COLOU?R/i), qty: colBy(wi, hr, /QUANTITY/i),
+    price: colBy(wi, hr, /UNIT\s*PRICE/i), amt: colBy(wi, hr, /AMOUNT/i),
+  };
+  const items = [];
+  let total = NaN, totalQty = NaN;
+  for (let r = hr + 1; r <= wi.rowCount; r++) {
+    const po = T(wi, r, C.po);
+    if (/^TOTAL/i.test(po)) { total = N(wi, r, C.amt); totalQty = N(wi, r, C.qty); break; }
+    const q = N(wi, r, C.qty), px = N(wi, r, C.price);
+    if (!po || isNaN(q) || q <= 0) continue;
+    let art = '';
+    for (let c = C.amt + 1; c <= C.amt + 4; c++) { const t = T(wi, r, c); if (t) { art = t; break; } }
+    const artCode = art.replace(/\s*\(.*\)\s*$/, '').trim();        // "JS-26070A(PRINT)" → JS-26070A
+    const color = T(wi, r, C.color);
+    items.push({
+      poRaw: po, po: poSap(po), article: artCode, altArticles: artCode !== art ? [art] : [],
+      colorText: color, colorCode: '', colorShort: color.replace(/[\r\n]+/g, ' ').trim(),
+      desc: [art, color].filter(Boolean).join(' · '), ctx: art,
+      qtyByUnit: { YD: q }, unit: 'YD', qty: q,
+      price: px, surcharge: 0, amount: N(wi, r, C.amt),
+      code: [artCode, color].filter(Boolean).join(' · '),
+      printed: /PRINT/i.test(art),
+    });
+  }
+  /* PACKING DETAILS theo màu */
+  const groups = [];
+  if (wp) {
+    let art = '', color = '', g = null;
+    const hr2 = findRow(wp, /C\/NO/i, 20) || 7;
+    const P = { art: 1, ctn: colBy(wp, hr2, /C\/NO/i) || 2, nw: 0, gw: 0, roll: 0, yds: 0 };
+    for (let c = 1; c <= 24; c++) {
+      const t = T(wp, hr2 + 1, c).toUpperCase();
+      if (t === 'NET') P.nw = c; else if (t === 'GROSS') P.gw = c; else if (t === 'ROLL') P.roll = c; else if (/^YR?DS$/.test(t) && c > P.ctn + 2) P.yds = c;
+    }
+    if (!P.nw) { P.nw = 15; P.gw = 16; P.roll = 17; P.yds = 18; }
+    const getG = () => {
+      const key = AZ(art) + '|' + AZ(color);
+      let x = groups.find((y) => y.key === key);
+      if (!x) { x = { key, po: '', poRaw: '', article: art, color, lot: '', unit: 'YD', rolls: [], total: 0, nw: 0, gw: 0, cartons: 0, rollCount: 0 }; groups.push(x); }
+      return x;
+    };
+    for (let r = hr2 + 2; r <= wp.rowCount; r++) {
+      const a = T(wp, r, P.art);
+      const ctn = N(wp, r, P.ctn), yds = N(wp, r, P.yds);
+      if (/^COLOR\s*TOTAL/i.test(a)) {
+        if (g) { const tv = N(wp, r, P.yds); if (!isNaN(tv)) g.total = r3(tv); const nw = N(wp, r, P.nw), gw = N(wp, r, P.gw), rc = N(wp, r, P.roll); if (!isNaN(nw)) g.nw = r3(nw); if (!isNaN(gw)) g.gw = r3(gw); if (!isNaN(rc)) g.rollCount = rc; }
+        g = null; continue;
+      }
+      if (/^TOTAL/i.test(a)) break;
+      if (a && !isNaN(ctn)) { art = a; color = T(wp, r + 1, P.art); g = getG(); }
+      if (isNaN(ctn) || isNaN(yds)) continue;
+      if (!g) g = getG();
+      g.cartons += 1; g.total = r3(g.total + yds);
+      g.nw = r3(g.nw + (N(wp, r, P.nw) || 0)); g.gw = r3(g.gw + (N(wp, r, P.gw) || 0)); g.rollCount += (N(wp, r, P.roll) || 0);
+      g.rolls.push({ no: String(ctn), qty: yds, nw: N(wp, r, P.nw), gw: N(wp, r, P.gw) });
+    }
+    groups.forEach((x) => { x.rolls = []; });   // "rolls" ở đây là kiện, không phải cây → không đưa vào bảng lô
+    /* chia trọng lượng (gross) + số kiện của màu cho các dòng hóa đơn cùng mã vải + màu theo tỷ lệ yds */
+    for (const x of groups) {
+      const its = items.filter((it) => AZ(it.colorText) === AZ(x.color) && artHit(x.article, it.article));
+      const sum = its.reduce((a, it) => a + it.qty, 0);
+      if (!its.length || sum <= 0) continue;
+      const shares = its.map((it) => it.qty / sum);
+      const w = shares.map((sh) => Math.round(x.gw * sh * 100) / 100);
+      const nw = shares.map((sh) => Math.round(x.nw * sh * 100) / 100);
+      const fix = (arr, tot) => { const d = Math.round((tot - arr.reduce((a, b) => a + b, 0)) * 100) / 100; if (d) { const i = shares.indexOf(Math.max(...shares)); arr[i] = Math.round((arr[i] + d) * 100) / 100; } };
+      fix(w, x.gw); fix(nw, x.nw);
+      const raw = shares.map((sh) => x.cartons * sh);
+      const pk = raw.map(Math.floor);
+      let left = x.cartons - pk.reduce((a, b) => a + b, 0);
+      raw.map((v, i) => ({ i, f: v - Math.floor(v) })).sort((a, b) => b.f - a.f).forEach((o) => { if (left > 0) { pk[o.i] += 1; left--; } });
+      its.forEach((it, i) => {
+        it.weightKg = w[i]; it.nwKg = nw[i]; it.pkgs = pk[i];
+        it.pklGroupNote = `${x.color} ${x.article}: ${x.total} yds · ${x.cartons} kiện · G.W ${x.gw} kg${its.length > 1 ? ` chia cho ${its.length} PO theo yds` : ''}`;
+        it.pkgZero = pk[i] === 0 && it.qty > 0;
+      });
+    }
+  }
+  return {
+    profile: 'JINSUNG', supplier: 'Jin Sung Global',
+    inv: { no, invNo: no, invDate, items, currency: 'USD', unitDefault: 'YD', surchargeHeader: 0, total, totalQty, amountInclSur: true,
+      hasSapPo: true, weightUnit: 'KG' },
+    pkl: groups.length ? { groups, unit: 'YD', level: 'color', sumDoc: true } : null,
+  };
+}
+
 function readFab(wb) {
   const p = fabProfile(wb);
   if (p === 'TECHWORK') return readTechwork(wb);
@@ -2375,6 +2493,7 @@ function readFab(wb) {
   if (p === 'CHUANGJIE') return readChuangjie(wb);
   if (p === 'YIBEI') return readYibei(wb);
   if (p === 'UNITEX') return readUnitex(wb);
+  if (p === 'JINSUNG') return readJinsung(wb);
   return null;
 }
 
@@ -2429,7 +2548,7 @@ function analyzeFab(inv, pkl, rows, opts) {
      (PO/màu/mã/size/lô) của dòng chứng từ; nhiều dòng chứng từ cùng trỏ về một nhóm
      (hoá đơn tách 6 + 106, packing list ghi 112) thì so tổng của các dòng đó. */
   const pklPre = new Map();
-  if (pkl && pkl.groups && inv.gen) {
+  if (pkl && pkl.groups && (inv.gen || pkl.sumDoc)) {
     const docHasPo = inv.items.some((x) => x.po);
     const sizeOfDoc = (it) => {
       if (it.size) return it.size;
@@ -2893,6 +3012,22 @@ function analyzeFab(inv, pkl, rows, opts) {
         x.r.eff = r3((x.r.eff || 0) + x.qty);
         x.r.setQty = r3((x.r.setQty || 0) + x.qty);
       });
+      /* Jin Sung: trọng lượng (gross, kg) + số kiện của dòng hóa đơn → dòng inbound (chia theo SL nếu dòng hóa đơn tách nhiều dòng inbound) */
+      if (it.weightKg != null && q > 0) {
+        const tot = alloc.reduce((a, x) => a + x.qty, 0) || q;
+        let wLeft = it.weightKg, pLeft = it.pkgs || 0;
+        alloc.forEach((x, i) => {
+          const last = i === alloc.length - 1;
+          const w = last ? Math.round(wLeft * 100) / 100 : Math.round(it.weightKg * x.qty / tot * 100) / 100;
+          const pk = last ? pLeft : Math.round((it.pkgs || 0) * x.qty / tot);
+          wLeft = Math.round((wLeft - w) * 100) / 100; pLeft -= pk;
+          x.r.setWeight = Math.round(((x.r.setWeight || 0) + w) * 100) / 100;
+          x.r.setPkgs = (x.r.setPkgs || 0) + pk;
+          x.r.setWUnit = inv.weightUnit || 'KG';
+        });
+        note += ` Đã ghi Total Weight ${it.weightKg} kg (gross) · Number of Packages ${it.pkgs}` + (it.pklGroupNote ? ` — packing list ${it.pklGroupNote}.` : '.');
+        if (it.pkgZero) note += ` ⚠ Dòng này chia ra 0 kiện (phần yds quá nhỏ so với các PO khác cùng màu) — buyer quyết định cách chia kiện.`;
+      }
     }
 
     const cs = String((hit.length === 1 && hit[0].color) ? hit[0].color : (it.colorShort || '')).replace(/\s+/g, ' ').trim().slice(0, 30);

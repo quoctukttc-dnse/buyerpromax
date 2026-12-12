@@ -1,4 +1,4 @@
-# Inbound SAP – Đối chiếu hóa đơn (v11.49 — 27 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
+# Inbound SAP – Đối chiếu hóa đơn (v11.50 — 28 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
 
 Trang web tĩnh (1 file `index.html`) xử lý **nhiều hóa đơn cùng lúc**: điền số/ngày hóa đơn vào file
 inbound SAP và đối chiếu số lượng – đơn giá – thành tiền giữa **hóa đơn – inbound – packing list – PO SCAF-SCAX**.
@@ -264,6 +264,16 @@ chính tả + thêm `/1`, `THREAD UNISPUN REC 40/2`, `UNICORE RECYCLED TEX 40 (T
 (`UNITEX` + `200D`, `UNISPUN` + `40` + `2`, `UNICORE` + `TEX` + `40`) rồi chấm màu (`G17C` ↔ cột Color `G17C BLUE`); Cuộn ↔ ROL.
 Kết quả **29/29 KHỚP**, 8 file `INB_1C26TPC-0000526x_04.11.2026.xlsx` mỗi file đúng các dòng PO của nó, Σ Invoice Quantity = Σ Quantity
 (1.222 / 72 / 130 / 18 / 20 / 14 / 1.198 / 2.521), tổng tiền 8 hóa đơn khớp inbound. Không có lệch thật.
+
+## Jin Sung Global — vải Hàn Quốc, một file IN&PA + PA, điền Total Weight / Number of Packages (v11.50)
+
+- Một file `.xlsx`: sheet `IN&PA` (COMMERCIAL INVOICE + PACKING LIST cùng bảng PO | COLOUR | QUANTITY yds | UNIT PRICE | AMOUNT, mã vải
+  `JS-26070A`, `JS-26070A(PRINT)`, `JS-6923B` ở cột không tiêu đề) và sheet `PA` (PACKING DETAILS theo màu: kiện, cuộn, NET/GROSS kg, yds,
+  `COLOR TOTAL`). Nhận diện bằng `JIN SUNG` + `COMMERCIAL INVOICE`.
+- Packing list không ghi PO, một màu chia cho nhiều PO → so SL packing của màu với tổng các dòng hóa đơn cùng mã vải + màu.
+- G.W (kg) và số kiện của màu chia cho từng PO theo tỷ lệ yds (kiện làm tròn theo phần dư lớn nhất, tổng vẫn đúng) → điền
+  `Total Weight` / `Unit of Weight` KG / `Number of Packages` trên inbound; dòng chia ra 0 kiện được cảnh báo ⚠ để buyer tự chia;
+  `Bill of Lading` để trống (chứng từ hàng không, không có số vận đơn). Lô JSPI-26292-2: 10/10 KHỚP, 20.162 yds, 2.303,2 kg, 50 kiện.
 
 ## ITL — packing list "Delivery Captured" + inbound nhiều mã invoice cho cùng mã hàng (v11.47–v11.49)
 

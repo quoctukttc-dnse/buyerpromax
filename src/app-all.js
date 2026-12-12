@@ -918,8 +918,17 @@ function headerIndex(ws) {
     overTol: pick('over tolerance qty'), unit: pick('base unit of measure'), cur: pick('currency'),
     unltd: pick('unltd overdelivery', 'unlimited overdelivery'),
     sku: pick('customer sku code'), dsm: pick('dsm code'), custArt: pick('customer articel code', 'customer article code'),
+    weight: pick('total weight'), wUnit: pick('unit of weight'), pkgs: pick('number of packages'), bol: pick('bill of lading'),
     last: Math.max(...Object.values(H), 1),
   };
+}
+
+/* Jin Sung (và các mẫu có packing list ghi kg / kiện): ghi Total Weight + Unit of Weight + Number of Packages cho dòng inbound */
+function writeWeight(ws, r, H, row) {
+  if (!row || row.setWeight == null) return;
+  if (H.weight) ws.getCell(r, H.weight).value = row.setWeight;
+  if (H.wUnit) ws.getCell(r, H.wUnit).value = row.setWUnit || 'KG';
+  if (H.pkgs && row.setPkgs != null) ws.getCell(r, H.pkgs).value = row.setPkgs;
 }
 
 /* tên chủ hàng: dòng đầu có CO., LTD / LIMITED / COMPANY / S.P.A … */
@@ -928,7 +937,7 @@ function headerIndex(ws) {
    nghị buyer liên hệ người phụ trách để bổ sung mẫu. Thêm chủ hàng mới: thêm một dòng vào TRAINED_SUPPLIERS. */
 const CONTACT = { name: 'anh Quốc Tú', email: 'quoctu.nguyen@blaogroup.com' };
 const TRAINED_SUPPLIERS = [
-  ['ITL', /\bITL\b|INTERNATIONAL\s*TRIMMINGS/], ['Inkava', /INKAVA/], ['Thiên Gia', /THIEN\s*GIA/], ['Fujian Techwork', /TECHWORK/],
+  ['ITL', /\bITL\b|INTERNATIONAL\s*TRIMMINGS/], ['Jin Sung Global', /JIN\s*SUNG/], ['Inkava', /INKAVA/], ['Thiên Gia', /THIEN\s*GIA/], ['Fujian Techwork', /TECHWORK/],
   ['New Style – BLAO', /NEW\s*STYLE/], ['Quanzhou Hengyu', /HENGYU/], ['J&H Yubo', /YUBO/],
   ['Capital Tricot', /CAPITAL\s*TRICOT/], ['Carvico', /CARVICO/], ['Celeb', /\bCELEB\b/], ['Cheung Hing', /CHEUNG\s*HING/],
   ['Chuangjie', /CHUANGJIE/], ['Derun', /\bDERUN\b/], ['DJIC', /\bDJIC\b/], ['Dongguan Uwork', /UWORK/],
@@ -2489,6 +2498,7 @@ function fillSapWorkbook(ws, H, rows, inv, onlyMatched) {
       ws.getCell(row.r, H.invDate).numFmt = '@';
       /* dòng CẦN KIỂM TAY (keepHand): để nguyên Invoice Quantity của file SAP cho buyer tự điền */
       if (row.matched && row.setQty != null && H.invQty) ws.getCell(row.r, H.invQty).value = row.setQty;
+      if (row.matched) writeWeight(ws, row.r, H, row);
     }
   }
   /* ô công thức (kể cả công thức dùng chung) → ghi giá trị, vì xoá dòng chủ sẽ làm ExcelJS không ghi được file */
@@ -2523,7 +2533,7 @@ async function buildMergedInb(entries, onlyMatched) {
   for (const e of entries) for (const row of e.rows) {
     if (!(row.matched || row.keepHand)) continue;
     if (!byRow.has(row.r)) byRow.set(row.r, []);
-    byRow.get(row.r).push({ inv: e.inv, qty: row.matched && row.setQty != null ? row.setQty : null });
+    byRow.get(row.r).push({ inv: e.inv, qty: row.matched && row.setQty != null ? row.setQty : null, row: row.matched ? row : null });
   }
   let dup = 0;
   for (const r of [...byRow.keys()].sort((a, b) => b - a)) {
@@ -2535,6 +2545,7 @@ async function buildMergedInb(entries, onlyMatched) {
       ws.getCell(rr, H.invDate).value = f.inv.invDate;
       ws.getCell(rr, H.invDate).numFmt = '@';
       if (f.qty != null && H.invQty) ws.getCell(rr, H.invQty).value = f.qty;
+      writeWeight(ws, rr, H, f.row);
     });
   }
   const nos = new Set(entries.map((e) => String(e.inv.invNo == null ? '' : e.inv.invNo)));
@@ -2791,6 +2802,7 @@ function buildDetailSheet(wb, ws, H, rows, lines, inv, VAL, g) {
       ws.getCell(r, H.invDate).value = inv.invDate;
       ws.getCell(r, H.invDate).numFmt = '@';
       if (row.setQty != null && H.invQty) ws.getCell(r, H.invQty).value = row.setQty;
+      writeWeight(ws, r, H, row);
     }
     xr.getCell(start).value = { formula: `${L.invQty}${r}*${L.price}${r}+${L.sur}${r}` };
     xr.getCell(start + 1).value = { formula: `${L.qty}${r}-(${L.invQty}${r}+${L.deliv}${r})` };
