@@ -974,6 +974,82 @@ function readCelebPkl(wb, fname) {
   };
 }
 
+/* =====================  ECOTEXTILE (VIETNAM) — vải nội địa: HĐ GTGT (PDF, MISA meInvoice) + CARGO RECEIPT (Excel)  =====================
+   Hóa đơn GTGT đọc bằng bộ đọc chung (readVatPdf): "VẢI DỆT KIM (SMC-TR250831502-Q SOLID FAB … 166 MARINE_ZV2602417B) YD 22,22 73.272,00 …",
+   dưới dòng hàng ghi "PO NO.ECO0016200" và số phiếu "VL2612804". Phiếu CARGO RECEIPT-BIÊN BẢN GIAO HÀNG (sheet TOTAL): TABLE # = số
+   phiếu, bảng CLIENT | P.O.NO | FABRIC CODE | FABRIC | WIDTH | GSM | COLOR NO. | COLOR | BATCH NO. | CARTON # | ROLL # | G.W. (LBS) |
+   N.W. (LBS) | SỐ LƯỢNG | UNIT | CONTRACT #; sheet DETAIL từng cuộn (BATCH # | ROLL # | G.W. | N.W. | 數量). Hàng nội địa: không vận đơn,
+   không tờ khai. Trọng lượng LBS → kg (×0,45359237); số kiện = số cuộn (PACKAGES TOTAL = tổng ROLL #). */
+const LBS_KG = 0.45359237;
+function readEcotextilePkl(wb, fname) {
+  let head = '';
+  for (const w of wb.worksheets) for (let r = 1; r <= Math.min(12, w.rowCount); r++) head += rowText(w, r) + ' ';
+  if (!/ECOTEXTILE/i.test(head) || !/CARGO\s*RECEIPT/i.test(head)) return null;
+  const ws = wb.worksheets.find((w) => findRow(w, /P\.?\s*O\.?\s*NO/i, 25) && findRow(w, /FABRIC\s*CODE/i, 25)) || wb.worksheets[0];
+  const hr = findRow(ws, /FABRIC\s*CODE/i, 25);
+  if (!hr) return null;
+  const C = {
+    po: colBy(ws, hr, /P\.?\s*O\.?\s*NO/i), mat: colBy(ws, hr, /FABRIC\s*CODE/i), fabric: colBy(ws, hr, /^FABRIC\s*(\n|\(|$)/i),
+    colorNo: colBy(ws, hr, /COLOR\s*NO/i), color: colBy(ws, hr, /^COLOU?R\s*(\n|\(|$)/i), batch: colBy(ws, hr, /BATCH/i),
+    roll: colBy(ws, hr, /ROLL/i), gw: colBy(ws, hr, /G\.?\s*W/i), nw: colBy(ws, hr, /N\.?\s*W/i),
+    qty: colBy(ws, hr, /SỐ\s*LƯỢNG|QUANTITY|QTY|數量/i), unit: colBy(ws, hr, /^UNIT/i),
+  };
+  if (!C.po || !C.qty) return null;
+  let ref = '', date = '';
+  for (let r = 1; r < hr; r++) for (let c = 1; c <= 20; c++) {
+    const t = T(ws, r, c);
+    if (/TABLE\s*#/i.test(t)) ref = T(ws, r, c + 1) || T(ws, r + 1, c) || ref;
+    if (/DELIVERY\s*DATE/i.test(t) && !date) { for (let k = c + 1; k <= c + 4; k++) { const d = parseDateCell(V(ws, r, k)); if (d) { date = d; break; } } }
+  }
+  /* cuộn chi tiết theo số bồn (batch) — sheet DETAIL */
+  const detail = new Map();
+  for (const wd of wb.worksheets) {
+    if (wd === ws) continue;
+    const h2 = findRow(wd, /BATCH/i, 10);
+    if (!h2) continue;
+    const D = { batch: colBy(wd, h2, /BATCH/i), roll: colBy(wd, h2, /ROLL/i), gw: colBy(wd, h2, /G\.?\s*W/i), nw: colBy(wd, h2, /N\.?\s*W/i), qty: colBy(wd, h2, /SỐ\s*LƯỢNG|QUANTITY|QTY|數量/i) };
+    if (!D.batch || !D.qty) continue;
+    for (let r = h2 + 1; r <= wd.rowCount; r++) {
+      const b = T(wd, r, D.batch), q = N(wd, r, D.qty);
+      if (!b || isNaN(q) || q <= 0) continue;
+      if (!detail.has(b)) detail.set(b, []);
+      detail.get(b).push({ no: T(wd, r, D.roll) || String(detail.get(b).length + 1), qty: q, gw: r3(N(wd, r, D.gw) * LBS_KG), nw: r3(N(wd, r, D.nw) * LBS_KG) });
+    }
+  }
+  const groups = [];
+  let unit = 'YD';
+  for (let r = hr + 1; r <= ws.rowCount; r++) {
+    const poRaw = T(ws, r, C.po), q = N(ws, r, C.qty);
+    if (/^TOTAL|CERTIF|XÁC NHẬN/i.test(T(ws, r, 1) + T(ws, r, C.po))) break;
+    if (!poRaw || isNaN(q) || q <= 0) continue;
+    const u = C.unit ? unitKey(T(ws, r, C.unit)) : '';
+    if (u) unit = u;
+    const fabric = C.fabric ? T(ws, r, C.fabric) : '';
+    const article = (fabric.match(/^([A-Z]{2,4}-[A-Z0-9]{6,}-[A-Z0-9]+|[A-Z0-9-]{8,})/i) || [])[1] || T(ws, r, C.mat) || fabric;
+    const color = (C.color ? T(ws, r, C.color) : '').replace(/\s+/g, ' ').trim();
+    const colorNo = C.colorNo ? T(ws, r, C.colorNo) : '';
+    const batch = C.batch ? T(ws, r, C.batch) : '';
+    const po = poSap(poRaw.replace(/^PO\s*NO\.?\s*/i, ''));
+    const nRoll = C.roll ? N(ws, r, C.roll) : NaN;
+    const gwLb = C.gw ? N(ws, r, C.gw) : NaN, nwLb = C.nw ? N(ws, r, C.nw) : NaN;
+    const rolls = (detail.get(batch) || []).slice();
+    if (!rolls.length) rolls.push({ no: batch || '1', qty: q, gw: r3(gwLb * LBS_KG), nw: r3(nwLb * LBS_KG) });
+    groups.push({
+      key: po + '|' + AZ(article) + '|' + AZ(color) + '|' + AZ(batch), po, poRaw, article, matCode: T(ws, r, C.mat), color, colorNo,
+      lot: batch ? 'Bồn ' + batch : '(không ghi lô)', unit, rolls, total: r3(q),
+      gw: isNaN(gwLb) ? null : Math.round(gwLb * LBS_KG * 100) / 100, nw: isNaN(nwLb) ? null : Math.round(nwLb * LBS_KG * 100) / 100,
+      gwLbs: gwLb, nwLbs: nwLb, pkgs: !isNaN(nRoll) ? nRoll : rolls.length,
+    });
+  }
+  if (!groups.length) return null;
+  return {
+    profile: 'ECOTEXTILE', supplier: 'Ecotextile Vietnam', role: 'pkl', file: fname || '', attachGen: true, pklNo: ref, pklDate: date,
+    inv: { no: '', invNo: '', invDate: '', items: [], currency: 'VND', unitDefault: unit, total: NaN },
+    pkl: { groups, unit, level: 'lot', soft: false, ref, weightUnit: 'KG' },
+    pklOnly: true,
+  };
+}
+
 /* =====================  CHEUNG HING (Hồng Kông) — phụ liệu (hangtag / sticker / label), hóa đơn Excel + packing list Excel  =====================
    Hóa đơn: "NO:20260908" · "Date :8/9/2026" (ngày/tháng/năm) · bảng Item | PO | Description | <Style-Mã> | Quantity | đơn vị | Unit Price | Total
      dòng tiêu đề nhóm (HANGTAG / STICKER / LABEL) chỉ có cột C; dòng hàng: "1 | CH10034200 | Tag REC PAPER100, L63 XW63mm | Panache-PAN3ST | 4379 | pc | 0.076 | 332.804"
@@ -2580,9 +2656,22 @@ function analyzeFab(inv, pkl, rows, opts) {
       }).filter((x) => x.s >= 3);
       const best = scored.length ? Math.max(...scored.map((x) => x.s)) : 0;
       const gs = scored.filter((x) => x.s === best).map((x) => x.g);
-      const k = gs.map((g) => g.key).sort().join('||');
-      pklPre.set(it, { gs, k });
-      if (gs.length) sums[k] = r3((sums[k] || 0) + it.qty);
+      pklPre.set(it, { gs, k: '' });
+    }
+    /* nhóm được nhiều dòng tranh nhau (mô tả trên HĐ GTGT dính sang mã hàng dòng kế — Ecotextile) nhưng lại là lựa chọn
+       DUY NHẤT của một dòng khác → nhường nhóm đó, dòng còn lại giữ các nhóm còn lại */
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const [it, pre] of pklPre) {
+        if (pre.gs.length < 2) continue;
+        const keep = pre.gs.filter((g) => ![...pklPre].some(([o, p2]) => o !== it && p2.gs.length === 1 && p2.gs[0] === g));
+        if (keep.length && keep.length < pre.gs.length) { pre.gs = keep; changed = true; }
+      }
+    }
+    for (const [it, pre] of pklPre) {
+      pre.k = pre.gs.map((g) => g.key).sort().join('||');
+      if (pre.gs.length) sums[pre.k] = r3((sums[pre.k] || 0) + it.qty);
     }
     pklPre.sums = sums;
   }
@@ -2893,6 +2982,16 @@ function analyzeFab(inv, pkl, rows, opts) {
         if (g.lot) { lots.push({ lot: g.lot, rolls: g.rolls.length, qty: r3(g.total), unit: g.unit || inbUnit }); pklSize[g.lot] = r3((pklSize[g.lot] || 0) + g.total); }
       });
       pklSumDoc = pre.gs.length ? pklPre.sums[pre.k] : NaN;
+      /* packing list ghi kg / kiện theo nhóm (Ecotextile CARGO RECEIPT) → trọng lượng + số kiện của dòng hóa đơn,
+         chia theo tỷ lệ SL nếu nhiều dòng hóa đơn cùng trỏ về một nhóm */
+      const wg = pre.gs.filter((g) => g.gw != null && !isNaN(g.gw));
+      if (wg.length && it.weightKg == null && !isNaN(q) && q > 0) {
+        const share = (!isNaN(pklSumDoc) && pklSumDoc > 0) ? q / pklSumDoc : 1;
+        const gwS = wg.reduce((a, g) => a + g.gw, 0), nwS = wg.reduce((a, g) => a + (g.nw || 0), 0), pkS = wg.reduce((a, g) => a + (g.pkgs || 0), 0);
+        it.weightKg = Math.round(gwS * share * 100) / 100; it.nwKg = Math.round(nwS * share * 100) / 100;
+        it.pkgs = Math.round(pkS * share); it.pkgZero = it.pkgs === 0;
+        it.pklGroupNote = wg.map((g) => `${g.lot || ''} ${g.color || ''}`.trim() + `: ${g.total} ${g.unit || ''}` + (g.gwLbs != null && !isNaN(g.gwLbs) ? ` · G.W ${g.gwLbs} lbs = ${g.gw} kg` : ` · G.W ${g.gw} kg`) + ` · ${g.pkgs} cuộn`).join('; ') + (share < 1 - 1e-9 ? ` — chia ${Math.round(share * 1000) / 10}% theo SL` : '');
+      }
     } else if (pkl) {
       const gs = gsOf(pkl.groups);
       gs.forEach((g) => { pklTotal = r3(pklTotal + g.total); });

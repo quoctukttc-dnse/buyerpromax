@@ -937,7 +937,7 @@ function writeWeight(ws, r, H, row) {
    nghị buyer liên hệ người phụ trách để bổ sung mẫu. Thêm chủ hàng mới: thêm một dòng vào TRAINED_SUPPLIERS. */
 const CONTACT = { name: 'anh Quốc Tú', email: 'quoctu.nguyen@blaogroup.com' };
 const TRAINED_SUPPLIERS = [
-  ['ITL', /\bITL\b|INTERNATIONAL\s*TRIMMINGS/], ['Jin Sung Global', /JIN\s*SUNG/], ['Inkava', /INKAVA/], ['Thiên Gia', /THIEN\s*GIA/], ['Fujian Techwork', /TECHWORK/],
+  ['ITL', /\bITL\b|INTERNATIONAL\s*TRIMMINGS/], ['Jin Sung Global', /JIN\s*SUNG/], ['Ecotextile Vietnam', /ECOTEXTILE/], ['Inkava', /INKAVA/], ['Thiên Gia', /THIEN\s*GIA/], ['Fujian Techwork', /TECHWORK/],
   ['New Style – BLAO', /NEW\s*STYLE/], ['Quanzhou Hengyu', /HENGYU/], ['J&H Yubo', /YUBO/],
   ['Capital Tricot', /CAPITAL\s*TRICOT/], ['Carvico', /CARVICO/], ['Celeb', /\bCELEB\b/], ['Cheung Hing', /CHEUNG\s*HING/],
   ['Chuangjie', /CHUANGJIE/], ['Derun', /\bDERUN\b/], ['DJIC', /\bDJIC\b/], ['Dongguan Uwork', /UWORK/],
@@ -1200,6 +1200,12 @@ async function classify(file) {
         CACHE.set(file, out);
         return out;
       }
+    }
+    /* CARGO RECEIPT (biên bản giao hàng) Excel của Ecotextile Vietnam — gắn vào HĐ GTGT (PDF) cùng PO / cùng số phiếu VLxxxxxxx */
+    {
+      let ep = null;
+      try { ep = readEcotextilePkl(wb, file.name); } catch (e) { ep = null; }
+      if (ep) { out = { kind: 'genpkl', score: 6, buf, gen: ep, pos: [...new Set(ep.pkl.groups.map((g) => g.po).filter(Boolean))] }; CACHE.set(file, out); return out; }
     }
     /* packing list Excel của Cheung Hing (Box # | PO# | Description | Style | mã | Item | Quantity) */
     {
@@ -1705,11 +1711,12 @@ async function buildGroups() {
     let best = null, bs = 0;
     const ptxt = (p.file.name + ' ' + (p.gen.inv.invNo || '')).toUpperCase().replace(/\s+/g, '');
     /* packing list của mẫu riêng (Carvico) chỉ gắn vào chứng từ cùng mẫu; còn lại gắn vào chứng từ bộ đọc chung */
-    const own = p.gen.profile && p.gen.profile !== 'GEN';
+    const own = p.gen.profile && p.gen.profile !== 'GEN' && !p.gen.attachGen;   // attachGen: packing list mẫu riêng đi với hóa đơn bộ đọc chung (Ecotextile: HĐ GTGT PDF)
     const cands = own ? fabs.filter((x) => x.fab && x.fab.profile === p.gen.profile) : genFabs;
     for (const it of cands) {
       /* số packing list ghi trên hóa đơn (Carvico "00851853 …") trùng số trên file PKL → gắn chắc */
-      const byPkl = p.gen.pklNo && it.inv.items.some((x) => (x.pklNos || [x.pklNo]).some((n) => n && stripZero(n) === stripZero(p.gen.pklNo)));
+      const byPkl = p.gen.pklNo && it.inv.items.some((x) => (x.pklNos || [x.pklNo]).some((n) => n && stripZero(n) === stripZero(p.gen.pklNo))
+        || (AZ(p.gen.pklNo).length >= 6 && AZ([x.ctx, x.desc].join(' ')).includes(AZ(p.gen.pklNo))));   // số phiếu giao hàng ghi dưới dòng hàng HĐ GTGT (Ecotextile "VL2612804")
       const sameDir = it.dir && p.dir && it.dir === p.dir;
       if (it.dir && p.dir && !sameDir) continue;
       const tag = String(it.tag || '').toUpperCase().replace(/[\s#]+/g, '').replace(/^0+/, '');

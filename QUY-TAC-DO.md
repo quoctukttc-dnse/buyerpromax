@@ -1447,6 +1447,32 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.51 (14.12.2026) — Ecotextile Vietnam (vải nội địa): HĐ GTGT PDF + CARGO RECEIPT Excel, điền trọng lượng / số cuộn
+
+Bộ chứng từ **1C26TYY#00005071** (10.12.2026) của **Công ty TNHH Ecotextile (Việt Nam)** do Châu Anh gửi: hóa đơn GTGT (PDF, MISA
+meInvoice) 2 dòng vải dệt kim `SMC-TR250831502-Q … 166 MARINE_ZV2602417B` 22,22 YD và `LM-TJ250336505-GK …` 447,43 YD, dưới mỗi dòng ghi
+`PO NO.ECO0016200` và số phiếu `VL2612804`; phiếu **CARGO RECEIPT-BIÊN BẢN GIAO HÀNG** (Excel, sheet TOTAL + DETAIL) ghi theo bồn
+(batch) với ROLL #, G.W./N.W. (LBS), số lượng YDS; file SAP ZMME0032 có cột Total Weight / Unit of Weight / Number of Packages. Hàng nội
+địa: không vận đơn, không tờ khai. Trước đây bộ đọc chung đọc cargo receipt sai nhóm → cả 2 dòng LỆCH PKL.
+
+1. **Hóa đơn** — vẫn đọc bằng bộ đọc chung cho HĐ GTGT (ký hiệu + số → `1C26TYY#00005071`, ngày, dòng hàng theo STT · ĐVT · SL · đơn giá
+   · thành tiền, PO lấy ở dòng `PO NO.ECO0016200` ngay dưới). Chủ hàng `ECOTEXTILE` vào danh sách đã huấn luyện (hết cảnh báo ⚠).
+2. **Cargo receipt** — nhận diện bằng `ECOTEXTILE` + `CARGO RECEIPT`; bảng theo tiêu đề `P.O.NO | FABRIC CODE | FABRIC | … | COLOR NO. |
+   COLOR | BATCH NO. | CARTON # | ROLL # | G.W. (LBS) | N.W. (LBS) | SỐ LƯỢNG | UNIT`. Mỗi dòng = một nhóm: PO (`PO NO.ECO0016200` →
+   ECO0016200), mã vải = cụm đầu cột FABRIC (`LM-TJ250336505-GK`, `SMC-TR250831502-Q`), màu, lô = "Bồn <BATCH NO.>", cuộn chi tiết lấy
+   ở sheet DETAIL theo số bồn; LBS → kg (× 0,45359237, 2 số lẻ); số kiện = ROLL # (PACKAGES TOTAL trên phiếu = tổng cuộn). Số phiếu
+   `TABLE #` (VL2612804) dùng để ghép với hóa đơn có ghi số đó (ngoài PO + mã hàng + màu).
+3. **Ghép nhóm packing list ↔ dòng hóa đơn** — mô tả hàng trên HĐ GTGT đọc từ PDF có thể dính sang dòng kế (dòng 22,22 YD "nhìn thấy" cả
+   mã `LM-TJ250336505-GK` của dòng sau) → luật mới chung cho mọi chủ hàng: nhóm bị nhiều dòng tranh nhau nhưng là lựa chọn **duy nhất** của
+   một dòng khác thì nhường cho dòng đó. Kết quả: 22,22 ↔ bồn D61109749, 447,43 ↔ bồn D61109743.
+4. **Trọng lượng + số kiện** (luật chung) — nhóm packing list có ghi kg/kiện (`gw`, `pkgs`) → dòng hóa đơn nhận G.W (kg) và số kiện của các
+   nhóm khớp, chia theo tỷ lệ SL nếu nhiều dòng hóa đơn cùng trỏ về một nhóm; ghi `Total Weight` / `Unit of Weight` KG / `Number of
+   Packages` trên inbound như Jin Sung (v11.50). `Bill of Lading`, `Custom Declaration` để trống (hàng nội địa).
+5. **Kết quả** — 2/2 dòng KHỚP (trong dung sai): MFKNRBSL0222006 22,22 YD · 8,95 kg · 1 cuộn; MFKNSJSL0703019 447,43 YD · 179,41 kg · 9 cuộn
+   (phiếu: 188,37 kg / 10 cuộn — lệch 0,01 kg do làm tròn từng dòng).
+
+---
+
 ## Thay đổi của v11.50 (12.12.2026) — Jin Sung Global (vải Hàn Quốc): một file IN&PA + PA, điền thêm trọng lượng / số kiện
 
 Lô **JSPI-26292-2** (10.12.2026, 10 dòng, 20.162 yds, 50 kiện, G.W 2.303,2 kg) của **Jin Sung Global Co., Ltd** gửi một file `.xlsx`

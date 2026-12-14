@@ -1,4 +1,4 @@
-# Inbound SAP – Đối chiếu hóa đơn (v11.50 — 28 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
+# Inbound SAP – Đối chiếu hóa đơn (v11.51 — 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
 
 Trang web tĩnh (1 file `index.html`) xử lý **nhiều hóa đơn cùng lúc**: điền số/ngày hóa đơn vào file
 inbound SAP và đối chiếu số lượng – đơn giá – thành tiền giữa **hóa đơn – inbound – packing list – PO SCAF-SCAX**.
@@ -264,6 +264,16 @@ chính tả + thêm `/1`, `THREAD UNISPUN REC 40/2`, `UNICORE RECYCLED TEX 40 (T
 (`UNITEX` + `200D`, `UNISPUN` + `40` + `2`, `UNICORE` + `TEX` + `40`) rồi chấm màu (`G17C` ↔ cột Color `G17C BLUE`); Cuộn ↔ ROL.
 Kết quả **29/29 KHỚP**, 8 file `INB_1C26TPC-0000526x_04.11.2026.xlsx` mỗi file đúng các dòng PO của nó, Σ Invoice Quantity = Σ Quantity
 (1.222 / 72 / 130 / 18 / 20 / 14 / 1.198 / 2.521), tổng tiền 8 hóa đơn khớp inbound. Không có lệch thật.
+
+## Ecotextile Vietnam — vải nội địa, HĐ GTGT (PDF) + CARGO RECEIPT (Excel), điền Total Weight / Number of Packages (v11.51)
+
+- Hóa đơn GTGT MISA (`1C26TYY#00005071`) đọc bằng bộ đọc chung; dưới dòng hàng ghi `PO NO.ECO0016200` và số phiếu `VL2612804`.
+- Phiếu CARGO RECEIPT-BIÊN BẢN GIAO HÀNG (sheet TOTAL: P.O.NO | FABRIC CODE | FABRIC | COLOR NO. | COLOR | BATCH NO. | ROLL # |
+  G.W./N.W. (LBS) | SỐ LƯỢNG | UNIT; sheet DETAIL từng cuộn) → nhóm theo PO + mã vải + màu + bồn; LBS → kg; số kiện = số cuộn.
+  Ghép với hóa đơn theo PO + mã hàng + màu hoặc số phiếu VLxxxxxxx ghi trên hóa đơn.
+- Luật chung mới: nhóm packing list bị nhiều dòng hóa đơn tranh nhau nhưng là lựa chọn duy nhất của một dòng khác thì nhường
+  cho dòng đó; nhóm có ghi kg/kiện → điền `Total Weight` / `Unit of Weight` KG / `Number of Packages` cho dòng inbound.
+- Hàng nội địa: `Bill of Lading`, `Custom Declaration` để trống. Bộ 1C26TYY#00005071: 2/2 KHỚP, 8,95 kg · 1 cuộn + 179,41 kg · 9 cuộn.
 
 ## Jin Sung Global — vải Hàn Quốc, một file IN&PA + PA, điền Total Weight / Number of Packages (v11.50)
 
