@@ -2934,14 +2934,20 @@ function analyzeFab(inv, pkl, rows, opts) {
     } else if (unitBad) {
       status = 'SAI ĐƠN VỊ';
       note += `Inbound tính bằng ${inbUnit || '(không rõ)'} nhưng hóa đơn chỉ có ${avail.join(' / ') || '(không rõ)'} — không so trực tiếp được.`;
-    } else if (priceBad || amtBad) {
-      status = 'LỆCH GIÁ TRỊ';
-      note += (priceBad ? `Đơn giá hóa đơn ${it.price} ≠ đơn giá PO ${inbPrices.join(' / ')}. ` : '')
-        + (amtBad ? `Thành tiền hóa đơn ${it.amount} ≠ tính theo PO ${Math.round(inbAmount * 1000) / 1000} (lệch ${Math.round((inbAmount - it.amount) * 1000) / 1000}). ` : '')
-        + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.';
-    } else if (overBad) {
-      status = 'VƯỢT DUNG SAI';
-      note += `SL hóa đơn ${q} ${inbUnit} vượt mức cho phép của PO (PO ${qtyPo}, tối đa ${overTol}, đã giao ${delivEff}${preUsedSum ? `, hóa đơn trước đã lấy ${preUsedSum}` : ''} → còn ${room}) — thừa ${overflow}, SAP sẽ báo lỗi khi import.`;
+    } else if (overBad || priceBad || amtBad) {
+      /* VƯỢT DUNG SAI xét TRƯỚC lệch giá trị: SAP chặn import ("Total qty. is over tolerant qty."), còn lệch giá chỉ cần xem lại.
+         Trước v11.51 dòng vừa lệch thành tiền vừa vượt dung sai chỉ hiện LỆCH GIÁ TRỊ (HĐ 77FZ12L021SAV Fujian Unitex, PO UNI0001600
+         item 2620: giao 174 M, SAP báo vượt) → buyer không thấy cảnh báo vượt. Giờ báo VƯỢT DUNG SAI và ghi kèm phần lệch giá. */
+      const valNote = (priceBad ? `Đơn giá hóa đơn ${it.price} ≠ đơn giá PO ${inbPrices.join(' / ')}. ` : '')
+        + (amtBad ? `Thành tiền hóa đơn ${it.amount} ≠ tính theo PO ${Math.round(inbAmount * 1000) / 1000} (lệch ${Math.round((inbAmount - it.amount) * 1000) / 1000}). ` : '');
+      if (overBad) {
+        status = 'VƯỢT DUNG SAI';
+        note += `SL hóa đơn ${q} ${inbUnit} vượt mức cho phép của PO (PO ${qtyPo}, tối đa ${overTol}, đã giao ${delivEff}${preUsedSum ? `, hóa đơn trước đã lấy ${preUsedSum}` : ''} → còn ${room}) — thừa ${overflow}, SAP sẽ báo lỗi khi import.`
+          + (valNote ? ' Ngoài ra: ' + valNote + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.' : '');
+      } else {
+        status = 'LỆCH GIÁ TRỊ';
+        note += valNote + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.';
+      }
     } else if (pklBad) {
       status = 'LỆCH PKL';
       note += `Hóa đơn ${!isNaN(pklSumDoc) && Math.abs(pklSumDoc - q) > EPS ? pklSumDoc + ' (gộp các dòng cùng nhóm)' : q} ${inbUnit} nhưng packing list ${pklTotal}` + (lots.length ? ` (${lots.length} lô: ` + lots.map((L) => `${L.lot} ${L.qty}`).join('; ') + ')' : '');

@@ -115,7 +115,7 @@ code{background:var(--brand-soft);padding:1px 5px;border-radius:4px;font-size:12
 </head>
 <body>
 <div class="wrap">
-  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.50 · 12.12.2026 · 28 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
+  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.51 · 14.12.2026 · 28 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
   <p class="sub" style="margin-bottom:8px">Công cụ phụ: <a href="order.html"><b>Điền order form supplier từ PO SCAVI</b></a> (Avery Lands' End ID Label · size / care label form) — trang riêng, không ảnh hưởng phần đối chiếu.</p>
   <p class="sub">Kéo cả thư mục (nhiều hóa đơn) vào đây. Công cụ tự nhận diện <b>chủ hàng</b> và loại file — trimming (hóa đơn PDF của ITL, Inkava, Thiên Gia), vải (chứng từ Excel của Techwork, New Style–BLAO, Quanzhou Hengyu, J&amp;H Yubo) và <b>mọi chủ hàng khác</b> bằng bộ đọc chung (Excel/PDF có bảng hàng: Capital, Carvico, Celeb, Cheung Hing, Derun, Stretchline, Pioneer, PT Winner, Hoa Nghiêm, Freetex…) — ghép thành từng bộ rồi đối chiếu. Chưa có inbound thì xuất <b>danh sách PO</b> để tạo trên SAP; chưa có packing list thì chỉ đối chiếu với hóa đơn. PDF dạng ảnh (scan) được OCR ngay trong trình duyệt (cần mạng, kết quả gắn nhãn để kiểm tra kỹ); file .xls và Word .doc (97-2003) được đọc ngay trong trình duyệt; chủ hàng chưa được huấn luyện thì công cụ cảnh báo và đề nghị liên hệ người phụ trách. Mọi xử lý chạy trong trình duyệt.</p>
 
@@ -3336,14 +3336,20 @@ function analyzeFab(inv, pkl, rows, opts) {
     } else if (unitBad) {
       status = 'SAI ĐƠN VỊ';
       note += `Inbound tính bằng ${inbUnit || '(không rõ)'} nhưng hóa đơn chỉ có ${avail.join(' / ') || '(không rõ)'} — không so trực tiếp được.`;
-    } else if (priceBad || amtBad) {
-      status = 'LỆCH GIÁ TRỊ';
-      note += (priceBad ? `Đơn giá hóa đơn ${it.price} ≠ đơn giá PO ${inbPrices.join(' / ')}. ` : '')
-        + (amtBad ? `Thành tiền hóa đơn ${it.amount} ≠ tính theo PO ${Math.round(inbAmount * 1000) / 1000} (lệch ${Math.round((inbAmount - it.amount) * 1000) / 1000}). ` : '')
-        + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.';
-    } else if (overBad) {
-      status = 'VƯỢT DUNG SAI';
-      note += `SL hóa đơn ${q} ${inbUnit} vượt mức cho phép của PO (PO ${qtyPo}, tối đa ${overTol}, đã giao ${delivEff}${preUsedSum ? `, hóa đơn trước đã lấy ${preUsedSum}` : ''} → còn ${room}) — thừa ${overflow}, SAP sẽ báo lỗi khi import.`;
+    } else if (overBad || priceBad || amtBad) {
+      /* VƯỢT DUNG SAI xét TRƯỚC lệch giá trị: SAP chặn import ("Total qty. is over tolerant qty."), còn lệch giá chỉ cần xem lại.
+         Trước v11.51 dòng vừa lệch thành tiền vừa vượt dung sai chỉ hiện LỆCH GIÁ TRỊ (HĐ 77FZ12L021SAV Fujian Unitex, PO UNI0001600
+         item 2620: giao 174 M, SAP báo vượt) → buyer không thấy cảnh báo vượt. Giờ báo VƯỢT DUNG SAI và ghi kèm phần lệch giá. */
+      const valNote = (priceBad ? `Đơn giá hóa đơn ${it.price} ≠ đơn giá PO ${inbPrices.join(' / ')}. ` : '')
+        + (amtBad ? `Thành tiền hóa đơn ${it.amount} ≠ tính theo PO ${Math.round(inbAmount * 1000) / 1000} (lệch ${Math.round((inbAmount - it.amount) * 1000) / 1000}). ` : '');
+      if (overBad) {
+        status = 'VƯỢT DUNG SAI';
+        note += `SL hóa đơn ${q} ${inbUnit} vượt mức cho phép của PO (PO ${qtyPo}, tối đa ${overTol}, đã giao ${delivEff}${preUsedSum ? `, hóa đơn trước đã lấy ${preUsedSum}` : ''} → còn ${room}) — thừa ${overflow}, SAP sẽ báo lỗi khi import.`
+          + (valNote ? ' Ngoài ra: ' + valNote + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.' : '');
+      } else {
+        status = 'LỆCH GIÁ TRỊ';
+        note += valNote + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.';
+      }
     } else if (pklBad) {
       status = 'LỆCH PKL';
       note += `Hóa đơn ${!isNaN(pklSumDoc) && Math.abs(pklSumDoc - q) > EPS ? pklSumDoc + ' (gộp các dòng cùng nhóm)' : q} ${inbUnit} nhưng packing list ${pklTotal}` + (lots.length ? ` (${lots.length} lô: ` + lots.map((L) => `${L.lot} ${L.qty}`).join('; ') + ')' : '');
@@ -7185,6 +7191,8 @@ async function run() {
       if (!sup.trained) log(`  ⚠ Chủ hàng "${sup.name}" chưa được huấn luyện trong công cụ — kết quả đọc bằng bộ đọc chung, cần kiểm tra kỹ. Vui lòng liên hệ ${contactText()} và gửi kèm bộ chứng từ để được bổ sung.`, 'err');
 
       const bad = lines.filter((l) => !isOk(l.status));
+      const overL = lines.filter((l) => l.status === 'VƯỢT DUNG SAI');
+      if (overL.length) log(`  ⚠ VƯỢT DUNG SAI (SAP sẽ báo "Total qty. is over tolerant qty."): ` + overL.map((l) => `${l.it.code}/${l.it.po}`).join(', '), 'err');
       if (VAL.valueBad) log(`  ⚠ SAI GIÁ TRỊ — lệch ${fmt(VAL.valueDiff)}: ` + VAL.valueLines.map((l) => `${l.it.code}/${l.it.po}`).join(', '), 'err');
       if (bad.length && !VAL.valueBad) log(`  ${bad.length} dòng cần xem lại: ` + bad.map((l) => `${l.it.code}/${l.it.po} (${l.status})`).join(', '), 'err');
       if (!bad.length && rows) log('  Khớp toàn bộ.', 'ok');
@@ -7532,6 +7540,7 @@ function buildSummaryWorkbook(wb, all) {
     const bad = a.lines.filter((l) => !isOk(l.status));
     const concl = !a.VAL.hasInb ? 'CHƯA CÓ INBOUND — cần tạo inbound trên SAP'
       : a.VAL.qtyBad ? `⚠ LỆCH TỔNG SỐ LƯỢNG ${Math.round((a.VAL.wroteQty - a.VAL.docQty) * 1000) / 1000} – CẦN KIỂM TRA LẠI`
+      : a.lines.some((l) => l.status === 'VƯỢT DUNG SAI') ? `⚠ ${a.lines.filter((l) => l.status === 'VƯỢT DUNG SAI').length} DÒNG VƯỢT DUNG SAI – SAP SẼ BÁO LỖI KHI IMPORT`
       : a.VAL.valueBad ? '⚠ HÓA ĐƠN SAI GIÁ TRỊ – CẦN KIỂM TRA LẠI'
         : bad.length ? `${bad.length} dòng lệch — xem sheet CHI TIET`
         : (a.VAL.pendingLines.length ? `${a.VAL.pendingLines.length} dòng chưa điền Invoice Quantity` : 'Khớp toàn bộ');
@@ -7659,6 +7668,7 @@ function renderAll(all) {
       ${a.g.pdfInv ? '<span class="tag good">có hóa đơn GTGT</span> ' : ''}
       ${a.VAL.pdfBad ? `<span class="tag bad">lệch hóa đơn GTGT ${fmt(a.VAL.pdfDiff)}</span> ` : ''}
       ${a.VAL.qtyBad ? `<span class="tag bad">lệch tổng SL ${fmt(a.VAL.wroteQty - a.VAL.docQty)}</span> ` : ''}
+      ${a.lines.some((l) => l.status === 'VƯỢT DUNG SAI') ? `<span class="tag bad">VƯỢT DUNG SAI ${a.lines.filter((l) => l.status === 'VƯỢT DUNG SAI').length} dòng — SAP sẽ chặn</span> ` : ''}
       ${a.VAL.valueBad ? '<span class="tag bad">SAI GIÁ TRỊ</span> ' : (bad.length ? `<span class="tag warnt">${bad.length} dòng lệch</span> ` : '<span class="tag good">khớp</span> ')}
       <span class="mono">${fmt(a.VAL.invTotal)}</span></summary>`;
     if (a.g.isGen && a.yuboAlone) h += `<div class="newsup">⚠ Hóa đơn GTGT của <b>J&amp;H Yubo</b> đang đứng một mình — thả thêm <b>file PKL Excel</b> của Yubo (và file inbound) để công cụ đọc theo lô, chia PO và điền đúng Invoice Quantity.</div>`;
