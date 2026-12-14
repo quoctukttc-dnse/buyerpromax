@@ -1447,7 +1447,7 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
-## Thay đổi của v11.51 (14.12.2026) — Ecotextile Vietnam (vải nội địa): HĐ GTGT PDF + CARGO RECEIPT Excel, điền trọng lượng / số cuộn
+## Thay đổi của v11.52 (14.12.2026) — Ecotextile Vietnam (vải nội địa): HĐ GTGT PDF + CARGO RECEIPT Excel, điền trọng lượng / số cuộn
 
 Bộ chứng từ **1C26TYY#00005071** (10.12.2026) của **Công ty TNHH Ecotextile (Việt Nam)** do Châu Anh gửi: hóa đơn GTGT (PDF, MISA
 meInvoice) 2 dòng vải dệt kim `SMC-TR250831502-Q … 166 MARINE_ZV2602417B` 22,22 YD và `LM-TJ250336505-GK …` 447,43 YD, dưới mỗi dòng ghi
@@ -1472,6 +1472,15 @@ meInvoice) 2 dòng vải dệt kim `SMC-TR250831502-Q … 166 MARINE_ZV2602417B`
    (phiếu: 188,37 kg / 10 cuộn — lệch 0,01 kg do làm tròn từng dòng).
 
 ---
+## Thay đổi của v11.51 (14.12.2026) — vượt dung sai bị che bởi lệch giá trị (Fujian Unitex, HĐ 77FZ12L021SAV)
+
+- Lỗi: dòng 1SR0206SN SPICED CORAL / PO UNI0001600 (item 2620) giao 174 M, file inbound có sẵn 155. Công cụ báo `LỆCH GIÁ TRỊ`
+  (thành tiền lệch 0,2) nên không hiện `VƯỢT DUNG SAI`; khi load lên SAP báo "Total qty. is over tolerant qty.".
+- Nguyên nhân: ở `analyzeFab` (fab.js) điều kiện lệch giá / thành tiền đứng trước điều kiện vượt dung sai, nên dòng vừa lệch tiền
+  vừa vượt mức `Over Tolerance Qty − Delivered` chỉ hiện lệch giá. Cách tính dung sai giữ nguyên (theo từng dòng PO, trừ Delivered,
+  trừ phần hóa đơn trước cùng inbound đã lấy) — giống SAP.
+- Sửa: xét `VƯỢT DUNG SAI` trước, ghi kèm phần lệch giá ("Ngoài ra: …"). Dòng vẫn nằm trong khung SAI GIÁ TRỊ nếu lệch tiền.
+  Tiêu đề hóa đơn thêm thẻ đỏ "VƯỢT DUNG SAI n dòng — SAP sẽ chặn", log và sheet tổng hợp Excel cũng báo trước.
 
 ## Thay đổi của v11.50 (12.12.2026) — Jin Sung Global (vải Hàn Quốc): một file IN&PA + PA, điền thêm trọng lượng / số kiện
 

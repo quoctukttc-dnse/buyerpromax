@@ -1,4 +1,4 @@
-# Inbound SAP – Đối chiếu hóa đơn (v11.51 — 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
+# Inbound SAP – Đối chiếu hóa đơn (v11.52 — 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
 
 Trang web tĩnh (1 file `index.html`) xử lý **nhiều hóa đơn cùng lúc**: điền số/ngày hóa đơn vào file
 inbound SAP và đối chiếu số lượng – đơn giá – thành tiền giữa **hóa đơn – inbound – packing list – PO SCAF-SCAX**.
@@ -265,7 +265,7 @@ chính tả + thêm `/1`, `THREAD UNISPUN REC 40/2`, `UNICORE RECYCLED TEX 40 (T
 Kết quả **29/29 KHỚP**, 8 file `INB_1C26TPC-0000526x_04.11.2026.xlsx` mỗi file đúng các dòng PO của nó, Σ Invoice Quantity = Σ Quantity
 (1.222 / 72 / 130 / 18 / 20 / 14 / 1.198 / 2.521), tổng tiền 8 hóa đơn khớp inbound. Không có lệch thật.
 
-## Ecotextile Vietnam — vải nội địa, HĐ GTGT (PDF) + CARGO RECEIPT (Excel), điền Total Weight / Number of Packages (v11.51)
+## Ecotextile Vietnam — vải nội địa, HĐ GTGT (PDF) + CARGO RECEIPT (Excel), điền Total Weight / Number of Packages (v11.52)
 
 - Hóa đơn GTGT MISA (`1C26TYY#00005071`) đọc bằng bộ đọc chung; dưới dòng hàng ghi `PO NO.ECO0016200` và số phiếu `VL2612804`.
 - Phiếu CARGO RECEIPT-BIÊN BẢN GIAO HÀNG (sheet TOTAL: P.O.NO | FABRIC CODE | FABRIC | COLOR NO. | COLOR | BATCH NO. | ROLL # |
