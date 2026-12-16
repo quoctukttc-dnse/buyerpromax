@@ -1447,7 +1447,7 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
-## Thay đổi của v11.53 (16.12.2026) — Jin Sung: dòng phí C/O trên hóa đơn, kiện bỏ trống C/NO, màu gõ sai chính tả (JSPI-26292)
+## Thay đổi của v11.55 (16.12.2026) — Jin Sung: dòng phí C/O trên hóa đơn, kiện bỏ trống C/NO, màu gõ sai chính tả (JSPI-26292)
 
 Lô **JSPI-26292** (15.12.2026, 10 dòng, 43.096 yds, 100 kiện, G.W 5.154,6 kg) báo **LỆCH GIÁ TRỊ** ở JSU0011700 TANGERINE ZING: hóa đơn
 262 × 2,93 = 767,66 nhưng inbound tính 777,66. Nguyên nhân: hóa đơn có dòng riêng `JSU0011700 | CERTIFICATE OF ORIGIN FEE | | | 10`
@@ -1936,3 +1936,17 @@ không có packing list và báo SAI GIÁ TRỊ.
 - Đơn vị: thêm `Y`, `PRS/PAIR/PAA`, `DZ/DOZ`, `SET`, `PIECE`.
 - Mã PO SAP dạng 2 chữ + 8 số (`CH10034200`) được nhận.
 - Ngày kiểu Mỹ `09/17/2026` → 17.09.2026; tên tháng viết sai (`Agu`, `Septenber`) vẫn hiểu.
+
+
+## Thay đổi của v11.53 (16.12.2026) — Order form: nhận form Avery "RFID sticker 34x54mm" (Corele)
+
+- Form `RFID sticker 34x54mm-AVV0177100/AVV0181100.xlsx` bị bỏ qua ("không nhận ra PO SCAVI hay form mẫu"): hồ sơ `AVERY_CORELE_RFID` chỉ tìm dòng tiêu đề `Quantity* | … | STYLE*` trong 3 dòng đầu, form mới có 2 dòng tên form + GLID nên tiêu đề nằm ở dòng 4 (gộp với dòng 5 `YEAR* / PRICE*`). Nay tìm trong 12 dòng đầu, các cột SIZE / COLOR / STYLE phải cùng dòng tiêu đề với Quantity.
+- Style form có hậu tố mà PO không ghi: form `L2103-1` ↔ Spec PO `L2103_BLACK#ĐEN` → ghép khi PO chỉ có một style cùng tiền tố và cùng size + màu Việt.
+- Thông báo "Chưa có form mẫu" liệt kê đủ các hồ sơ hiện có (trước chỉ ghi 2).
+- Kiểm tra: AVV0177100 Σ form 1.695 = Σ PO (6 dòng form không có trên PO ghi 0); AVV0181100 Σ form 7.797 = Σ PO (2 dòng 31141-1 size 90A ghi 0).
+
+## Thay đổi của v11.54 (16.12.2026) — Order form RFID sticker Corele: Spec PO dùng "-" giữa style và màu
+
+- PO AVV0168500 ghi Spec `B010112S-Navy#Xanh navy` (gạch ngang thay cho `_`), công cụ lấy cả chuỗi làm style nên 12 dòng form đều "không có trên PO" (Σ form 0).
+- Style trên Spec nay lấy theo style dài nhất của form mà Spec bắt đầu bằng nó + dấu ngăn (`-`, `_`, khoảng trắng, `#`), giữ đúng style có gạch như `31141-1`. Không khớp style nào của form thì cắt ở `_`, rồi ở `-` đầu tiên.
+- Kiểm tra: AVV0168500 Σ form 3.143 = Σ PO (12/12 dòng); AVV0177100 1.695 và AVV0181100 7.797 không đổi.

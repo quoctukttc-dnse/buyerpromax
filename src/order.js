@@ -461,7 +461,7 @@
     },
   });
 
-  /* Avery — Corele V RFID sticker (file "Corele RFID sticker 34x54mm-AVV0155600 …"): sheet có dòng 1 "Quantity* | CATEGORY* | SIZE* | COLOR* | STYLE* |
+  /* Avery — Corele V RFID sticker (file "Corele RFID sticker 34x54mm-AVV0155600 …", "RFID sticker 34x54mm-AVV0177100"): sheet có dòng 1 (hoặc dòng 4) "Quantity* | CATEGORY* | SIZE* | COLOR* | STYLE* |
      BARCODE* | PRODUCTION YEAR* | PO* | RETAIL PRICE* | BRAND*", dòng dữ liệu từ dòng có STYLE; cột Quantity là cột A.
      PO: Spec "02169-6_4 Toasted almond/2 Black#4 Da/2 Đen" = style _ màu tiếng Anh # màu tiếng Việt; Size = cột Size; Order No (261022187) = cột PO* của form.
      Khóa: style | size | màu tiếng Việt (bỏ dấu, bỏ khoảng trắng) [+ Order No khi form ghi]. */
@@ -473,12 +473,16 @@
       for (const sh of book.sheets) {
         let hdrRow = 0; const cols = {};
         for (const [ref, c] of sh.cells) {
-          const R = splitRef(ref); if (R.row > 3) continue;
+          /* tiêu đề ở dòng 1 (form AVV0155600) hoặc dòng 4 sau 2 dòng tên form + GLID (form "RFID sticker 34x54mm-AVV0177100": B1 "Corele RFID sticker 34x54mm V2",
+             B2 "GLID: …", tiêu đề dòng 4 gộp với dòng 5 "YEAR* / PRICE*") → tìm trong 12 dòng đầu */
+          const R = splitRef(ref); if (R.row > 12) continue;
           const t = String(c.v || '').trim().toUpperCase().replace(/\*$/, '').trim();
           if (/^QUANTITY$/.test(t)) { cols.qty = R.L; hdrRow = hdrRow || R.row; }
           if (/^SIZE$/.test(t)) cols.size = R.L; if (/^COLOU?R$/.test(t)) cols.color = R.L; if (/^STYLE$/.test(t)) cols.style = R.L; if (/^PO$/.test(t)) cols.po = R.L; if (/^BARCODE$/.test(t)) cols.barcode = R.L;
         }
         if (!cols.qty || !cols.size || !cols.color || !cols.style) continue;
+        /* các cột phải cùng dòng tiêu đề với Quantity (tránh ghép nhầm chữ rải rác ở sheet khác) */
+        if ([cols.size, cols.color, cols.style].some((L) => !/^(SIZE|COLOU?R|STYLE)$/.test(cellS(sh, L + hdrRow).toUpperCase().replace(/\*$/, '').trim()))) continue;
         let first = 0, n = 0;
         for (let r = hdrRow + 1; r <= hdrRow + 3000; r++) { if (cellS(sh, cols.style + r)) { if (!first) first = r; n++; } else if (n) break; }
         if (!n) continue;
@@ -490,9 +494,21 @@
       const sh = book.sheets.find((s) => s.name === ctx.sheet);
       const { cols } = ctx;
       const poRows = po.items.filter((it) => /RFID|STICKER/i.test(it.supRef + ' ' + it.desc));
+      /* Spec PO: "L3008_BLACK#ĐEN" (style _ màu) hoặc "B010112S-Navy#Xanh navy" (style - màu, PO AVV0168500). Style có thể chứa "-" ("31141-1_BLACK")
+         → ưu tiên style dài nhất của form mà Spec bắt đầu bằng nó + dấu ngăn; không có thì cắt ở "_", rồi ở "-" đầu tiên. */
+      const formStyles = new Set();
+      for (let r = ctx.first; r <= ctx.first + 3000; r++) { const st = cellS(sh, cols.style + r); if (st) formStyles.add(st); else if (formStyles.size) break; }
+      const fsSorted = [...formStyles].sort((a, b) => b.length - a.length);
+      const specStyle = (sp) => {
+        const u = sp.trim().toUpperCase();
+        for (const st of fsSorted) { const su = st.toUpperCase(); if (u.startsWith(su) && /^[-_ /#]/.test(u.slice(su.length))) return sp.trim().slice(0, st.length); }
+        if (sp.includes('_')) return sp.split('_')[0].trim();
+        const head = sp.split('#')[0]; const i = head.indexOf('-');
+        return (i > 0 ? head.slice(0, i) : head).trim();
+      };
       const byKey = new Map(), byKeyNoPo = new Map();
       for (const it of poRows) {
-        const sp = String(it.spec || ''); const style = sp.split('_')[0].trim(); const vn = sp.includes('#') ? sp.slice(sp.lastIndexOf('#') + 1) : sp.slice(style.length + 1);
+        const sp = String(it.spec || ''); const style = specStyle(sp); const vn = sp.includes('#') ? sp.slice(sp.lastIndexOf('#') + 1) : sp.slice(style.length + 1);
         const k = [AZ(style), AZ(it.size), colorKey(vn)].join('|');
         byKeyNoPo.set(k, (byKeyNoPo.get(k) || 0) + it.qty);
         const kp = k + '|' + AZ(it.orderNo); byKey.set(kp, (byKey.get(kp) || 0) + it.qty);
@@ -511,6 +527,16 @@
           const pre = [AZ(style), AZ(size)].join('|') + '|', ck = colorKey(color);
           const cands = [...byKeyNoPo.keys()].filter((x) => x.startsWith(pre) && !used.has(x)).filter((x) => { const c = x.slice(pre.length); return c.length >= 4 && (ck.startsWith(c) || c.startsWith(ck)); });
           if (cands.length === 1) { v = byKeyNoPo.get(cands[0]); hit = cands[0]; }
+        }
+        if (v == null) {
+          /* style của form có hậu tố mà PO không ghi: form "L2103-1" ↔ Spec PO "L2103_BLACK#ĐEN" (PO AVV0181100) → nhận khi PO không có style nào khác
+             cùng tiền tố, cùng size + màu, và style "L2103-1" không có nguyên dạng trên PO */
+          const fs = AZ(style), tail = '|' + AZ(size) + '|' + colorKey(color);
+          const stylesPo = [...new Set([...byKeyNoPo.keys()].map((x) => x.split('|')[0]))];
+          if (!stylesPo.includes(fs)) {
+            const cand = stylesPo.filter((ps) => ps.length >= 4 && ps !== fs && (fs.startsWith(ps) || ps.startsWith(fs)));
+            if (cand.length === 1 && byKeyNoPo.has(cand[0] + tail)) { hit = cand[0] + tail; v = byKeyNoPo.get(hit); }
+          }
         }
         if (v != null) { writes.push({ sheet: ctx.sheet, ref: cols.qty + r, num: v, what: `${style} · ${size} · ${color}${pno ? ' · PO ' + pno : ''}` }); used.add(hit); used.add(k); }
         else if (opts.zeroMissing) { writes.push({ sheet: ctx.sheet, ref: cols.qty + r, num: 0, what: `${style} · ${size} · ${color} (không có trên PO)` }); zero.push(`${style} ${size} ${color}`); }
@@ -956,7 +982,7 @@
         h += `<tr><td><b>${esc(f.file.name)}</b></td><td>${esc(f.profile.name)}</td><td>${esc(f.ctx.sheet)}</td><td>${p ? esc(p.po.po) : '<span class="bad">chưa có PO</span>'}</td><td>${opt}</td></tr>`;
       });
       h += '</tbody></table>';
-    } else h += '<div class="hint" style="margin-top:8px">Chưa có form mẫu của supplier (hiện hỗ trợ: Avery Lands\' End STYLE ID Label · Avery size / care label order form).</div>';
+    } else h += '<div class="hint" style="margin-top:8px">Chưa có form mẫu của supplier (hiện hỗ trợ: ' + esc(PROFILES.map((p) => p.name.replace(/^.*?—\s*/, '')).join(' · ')) + ').</div>';
     $('#files').innerHTML = h;
     $('#files').querySelectorAll('input[type=checkbox]').forEach((cb) => cb.addEventListener('change', (e) => {
       const f = ST.forms[+e.target.dataset.f], k = e.target.dataset.k;
