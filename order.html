@@ -64,7 +64,7 @@ a{color:var(--brand)}
     <ul class="rules">
       <li><b>Avery — Lands' End STYLE ID Label</b> (file "ID LABEL"): chỉ sheet <code>REGULAR</code>; mỗi dòng form có Style (B) · màu (F) · size (G) → dòng PO có Supp. Ref <code>ID</code> và Spec <code>style-màu-size</code> (vd <code>522866-BKY-10P</code>) → cột Quantity. Dòng form không có trên PO ghi 0 (tùy chọn).</li>
       <li><b>Avery — size / care label order form</b> (file "P25T-LE-SW - 522866 - …"): sheet có <em>Customer Item#</em> + <em>US Size</em> + <em>Quantity</em>; Item code lấy ở ô dưới "Customer Item#"; mỗi form một style (chọn sẵn theo tên file, có thể tick lại), cộng dồn các màu theo size; Spec PO <code>522866-P25T-LE-SW-US-BKY-2P</code>.</li>
-      <li><b>Avery — Corele RFID sticker 34x54mm</b> (file "RFID sticker 34x54mm-AVV…"): tiêu đề <em>Quantity* | CATEGORY* | SIZE* | COLOR* | STYLE* | BARCODE* | … | PO*</em> (dòng 1 hoặc dòng 4); Spec PO <code>L3008_BLACK#ĐEN</code> hoặc <code>B010112S-Navy#Xanh navy</code> = style _/- màu Anh # màu Việt → khóa style · size · màu Việt (Da, Đen). Style form có hậu tố (<code>L2103-1</code>) mà PO ghi <code>L2103</code> vẫn ghép khi không lẫn với style khác.</li>
+      <li><b>Avery — Corele RFID sticker 34x54mm</b> (file "RFID sticker 34x54mm-AVV…"): tiêu đề <em>Quantity* | CATEGORY* | SIZE* | COLOR* | STYLE* | BARCODE* | … | PO*</em> (dòng 1 hoặc dòng 4); Spec PO <code>L3008_BLACK#ĐEN</code> hoặc <code>B010112S-Navy#Xanh navy</code> = style _/- màu Anh # màu Việt → khóa style · size · màu Việt (Da, Đen). Form có sheet phụ (Barcode | Style | COLOR | MÀU | SIZE) thì ghép theo màu tiếng Anh trước (Spec trước "#"), vì màu Việt trên PO hay ghi khác form. Style form có hậu tố (<code>L2103-1</code>) mà PO ghi <code>L2103</code> vẫn ghép khi không lẫn với style khác.</li>
       <li>Phần đầu form chỉ điền khi ô còn trống: PO# = số PO SCAVI, Order Date = Order Date của PO, Request Ship Date = ETD sớm nhất, Bill to = Buyer/Invoice To của PO. Ô Total là công thức → Excel tự tính lại khi mở.</li>
       <li>Mẫu form khác (nhánh khách khác của Avery, supplier khác): gửi một PO + một form đã điền mẫu để bổ sung hồ sơ mẫu.</li>
     </ul>
@@ -579,12 +579,34 @@ a{color:var(--brand)}
         const head = sp.split('#')[0]; const i = head.indexOf('-');
         return (i > 0 ? head.slice(0, i) : head).trim();
       };
-      const byKey = new Map(), byKeyNoPo = new Map();
+      /* Màu tiếng Anh: Packaging để sẵn sheet phụ (Sheet2: PO No | Năm sx | Barcode | Kind | Brand | Style | COLOR | MÀU | SIZE …) nối barcode của form với
+         tên màu tiếng Anh. Spec PO ghi "style_màu Anh#màu Việt", nhưng màu Việt trên PO hay khác form ("Hồng" ↔ "Hồng Pastel", "Vani" ↔ "Trắng Kem",
+         "Xanh đậm" ↔ "Xanh Navy") hoặc không có "#" (PO AVV0187800) → ưu tiên ghép theo màu tiếng Anh khi có sheet phụ. */
+      const enByBarcode = new Map(), enBySvc = new Map();
+      for (const s2 of book.sheets) {
+        if (s2.name === ctx.sheet) continue;
+        const rowsH = new Map();
+        for (const [ref, c] of s2.cells) { const R = splitRef(ref); if (R.row > 10) continue; const t = AZ(foldVN(c.v)); if (!t) continue; if (!rowsH.has(R.row)) rowsH.set(R.row, {}); rowsH.get(R.row)[t] = R.L; }
+        for (const [hr, h] of rowsH) {
+          if (!h.COLOR || !h.STYLE || !h.SIZE || !(h.BARCODE || h.MAU)) continue;
+          for (let r = hr + 1; r <= hr + 5000; r++) {
+            const st = cellS(s2, h.STYLE + r), en = cellS(s2, h.COLOR + r); if (!st && !en) break; if (!st || !en) continue;
+            if (h.BARCODE) { const bc = AZ(cellS(s2, h.BARCODE + r)); if (bc) enByBarcode.set(bc, en); }
+            if (h.MAU) enBySvc.set([AZ(st), AZ(cellS(s2, h.SIZE + r)), colorKey(cellS(s2, h.MAU + r))].join('|'), en);
+          }
+          break;
+        }
+      }
+      const byKey = new Map(), byKeyNoPo = new Map(), byEn = new Map(), enToKeys = new Map();
       for (const it of poRows) {
         const sp = String(it.spec || ''); const style = specStyle(sp); const vn = sp.includes('#') ? sp.slice(sp.lastIndexOf('#') + 1) : sp.slice(style.length + 1);
         const k = [AZ(style), AZ(it.size), colorKey(vn)].join('|');
         byKeyNoPo.set(k, (byKeyNoPo.get(k) || 0) + it.qty);
         const kp = k + '|' + AZ(it.orderNo); byKey.set(kp, (byKey.get(kp) || 0) + it.qty);
+        const enPo = sp.slice(style.length).replace(/^[-_ /]+/, '').split('#')[0];
+        const ke = [AZ(style), AZ(it.size), colorKey(enPo)].join('|');
+        byEn.set(ke, (byEn.get(ke) || 0) + it.qty);
+        if (!enToKeys.has(ke)) enToKeys.set(ke, new Set()); enToKeys.get(ke).add(k);
       }
       const used = new Set(), writes = [], zero = [], formRows = [];
       for (let r = ctx.first; r <= ctx.first + 3000; r++) {
@@ -594,7 +616,10 @@ a{color:var(--brand)}
         const k = [AZ(style), AZ(size), colorKey(color)].join('|');
         const kp = k + '|' + AZ(pno);
         let v = null, hit = '';
-        if (pno && byKey.has(kp)) { v = byKey.get(kp); hit = kp; } else if (byKeyNoPo.has(k)) { v = byKeyNoPo.get(k); hit = k; }
+        const enF = (cols.barcode && enByBarcode.get(AZ(cellS(sh, cols.barcode + r)))) || enBySvc.get(k) || '';
+        const ke = enF ? [AZ(style), AZ(size), colorKey(enF)].join('|') : '';
+        if (ke && byEn.has(ke) && !used.has('EN|' + ke)) { v = byEn.get(ke); hit = 'EN|' + ke; for (const x of enToKeys.get(ke)) used.add(x); }
+        else if (pno && byKey.has(kp)) { v = byKey.get(kp); hit = kp; } else if (byKeyNoPo.has(k)) { v = byKeyNoPo.get(k); hit = k; }
         else {
           /* Spec của PO bị cắt ngắn (70 ký tự: "#2 Da/ 2 Đen/ 2 Trắng" ↔ form "2Da/2Đen/2Trắng kem") → so tiền tố màu, chỉ nhận khi duy nhất */
           const pre = [AZ(style), AZ(size)].join('|') + '|', ck = colorKey(color);
@@ -615,7 +640,7 @@ a{color:var(--brand)}
         else if (opts.zeroMissing) { writes.push({ sheet: ctx.sheet, ref: cols.qty + r, num: 0, what: `${style} · ${size} · ${color} (không có trên PO)` }); zero.push(`${style} ${size} ${color}`); }
       }
       const notInForm = [...byKeyNoPo.keys()].filter((k) => !used.has(k)).map((k) => k.replace(/\|/g, ' · '));
-      return { writes, report: { formRows: formRows.length, filled: writes.filter((w) => 'num' in w && w.num > 0).length, zero: zero.length, zeroList: zero, notInForm, sumForm: writes.reduce((a, w) => a + (w.num || 0), 0), sumPo: poRows.reduce((a, it) => a + it.qty, 0), poRows: poRows.length, head: [], sheet: ctx.sheet, note: 'khóa style · size · màu tiếng Việt (sau "#" của Spec) · Order No' } };
+      return { writes, report: { formRows: formRows.length, filled: writes.filter((w) => 'num' in w && w.num > 0).length, zero: zero.length, zeroList: zero, notInForm, sumForm: writes.reduce((a, w) => a + (w.num || 0), 0), sumPo: poRows.reduce((a, it) => a + it.qty, 0), poRows: poRows.length, head: [], sheet: ctx.sheet, note: (enByBarcode.size || enBySvc.size ? 'khóa style · size · màu tiếng Anh (Spec trước "#" ↔ sheet phụ của form), không có thì màu tiếng Việt' : 'khóa style · size · màu tiếng Việt (sau "#" của Spec) · Order No') } };
     },
   });
 

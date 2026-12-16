@@ -1950,3 +1950,9 @@ không có packing list và báo SAI GIÁ TRỊ.
 - PO AVV0168500 ghi Spec `B010112S-Navy#Xanh navy` (gạch ngang thay cho `_`), công cụ lấy cả chuỗi làm style nên 12 dòng form đều "không có trên PO" (Σ form 0).
 - Style trên Spec nay lấy theo style dài nhất của form mà Spec bắt đầu bằng nó + dấu ngăn (`-`, `_`, khoảng trắng, `#`), giữ đúng style có gạch như `31141-1`. Không khớp style nào của form thì cắt ở `_`, rồi ở `-` đầu tiên.
 - Kiểm tra: AVV0168500 Σ form 3.143 = Σ PO (12/12 dòng); AVV0177100 1.695 và AVV0181100 7.797 không đổi.
+
+## Thay đổi của v11.55 (16.12.2026) — Order form RFID sticker Corele: ghép theo màu tiếng Anh qua sheet phụ của form
+
+- PO AVV0187800 (pack 6 màu, style 02268 / 07144-1): màu tiếng Việt sau "#" của Spec khác tên trên form ("Hồng" ↔ "Hồng Pastel", "Vani" ↔ "Trắng Kem", "Xanh Ice" ↔ "Xanh Pastel", "3 Xanh đậm" ↔ "3 Xanh Navy"), dòng "Hint of Mint" không có "#" → nhiều dòng form không ghép được.
+- Form Packaging gửi luôn có sheet phụ (`Sheet2`: PO No | Năm sx | Barcode | Kind | Brand | Style | COLOR | MÀU | SIZE …) nối barcode với màu tiếng Anh, khớp đúng phần màu Anh của Spec PO. Nay ghép trước theo style · size · màu tiếng Anh (barcode của form → COLOR ở sheet phụ; không có barcode thì theo style · size · MÀU), không được mới dùng màu tiếng Việt như cũ.
+- Kiểm tra: AVV0187800 50/50 dòng, Σ form 3.213 = Σ PO; AVV0168500 3.143, AVV0177100 1.695, AVV0181100 7.797 không đổi.
