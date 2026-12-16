@@ -1925,3 +1925,9 @@ không có packing list và báo SAI GIÁ TRỊ.
 - Style form có hậu tố mà PO không ghi: form `L2103-1` ↔ Spec PO `L2103_BLACK#ĐEN` → ghép khi PO chỉ có một style cùng tiền tố và cùng size + màu Việt.
 - Thông báo "Chưa có form mẫu" liệt kê đủ các hồ sơ hiện có (trước chỉ ghi 2).
 - Kiểm tra: AVV0177100 Σ form 1.695 = Σ PO (6 dòng form không có trên PO ghi 0); AVV0181100 Σ form 7.797 = Σ PO (2 dòng 31141-1 size 90A ghi 0).
+
+## Thay đổi của v11.54 (16.12.2026) — Order form RFID sticker Corele: Spec PO dùng "-" giữa style và màu
+
+- PO AVV0168500 ghi Spec `B010112S-Navy#Xanh navy` (gạch ngang thay cho `_`), công cụ lấy cả chuỗi làm style nên 12 dòng form đều "không có trên PO" (Σ form 0).
+- Style trên Spec nay lấy theo style dài nhất của form mà Spec bắt đầu bằng nó + dấu ngăn (`-`, `_`, khoảng trắng, `#`), giữ đúng style có gạch như `31141-1`. Không khớp style nào của form thì cắt ở `_`, rồi ở `-` đầu tiên.
+- Kiểm tra: AVV0168500 Σ form 3.143 = Σ PO (12/12 dòng); AVV0177100 1.695 và AVV0181100 7.797 không đổi.

@@ -494,9 +494,21 @@
       const sh = book.sheets.find((s) => s.name === ctx.sheet);
       const { cols } = ctx;
       const poRows = po.items.filter((it) => /RFID|STICKER/i.test(it.supRef + ' ' + it.desc));
+      /* Spec PO: "L3008_BLACK#ĐEN" (style _ màu) hoặc "B010112S-Navy#Xanh navy" (style - màu, PO AVV0168500). Style có thể chứa "-" ("31141-1_BLACK")
+         → ưu tiên style dài nhất của form mà Spec bắt đầu bằng nó + dấu ngăn; không có thì cắt ở "_", rồi ở "-" đầu tiên. */
+      const formStyles = new Set();
+      for (let r = ctx.first; r <= ctx.first + 3000; r++) { const st = cellS(sh, cols.style + r); if (st) formStyles.add(st); else if (formStyles.size) break; }
+      const fsSorted = [...formStyles].sort((a, b) => b.length - a.length);
+      const specStyle = (sp) => {
+        const u = sp.trim().toUpperCase();
+        for (const st of fsSorted) { const su = st.toUpperCase(); if (u.startsWith(su) && /^[-_ /#]/.test(u.slice(su.length))) return sp.trim().slice(0, st.length); }
+        if (sp.includes('_')) return sp.split('_')[0].trim();
+        const head = sp.split('#')[0]; const i = head.indexOf('-');
+        return (i > 0 ? head.slice(0, i) : head).trim();
+      };
       const byKey = new Map(), byKeyNoPo = new Map();
       for (const it of poRows) {
-        const sp = String(it.spec || ''); const style = sp.split('_')[0].trim(); const vn = sp.includes('#') ? sp.slice(sp.lastIndexOf('#') + 1) : sp.slice(style.length + 1);
+        const sp = String(it.spec || ''); const style = specStyle(sp); const vn = sp.includes('#') ? sp.slice(sp.lastIndexOf('#') + 1) : sp.slice(style.length + 1);
         const k = [AZ(style), AZ(it.size), colorKey(vn)].join('|');
         byKeyNoPo.set(k, (byKeyNoPo.get(k) || 0) + it.qty);
         const kp = k + '|' + AZ(it.orderNo); byKey.set(kp, (byKey.get(kp) || 0) + it.qty);
