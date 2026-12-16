@@ -1917,3 +1917,11 @@ không có packing list và báo SAI GIÁ TRỊ.
 - Đơn vị: thêm `Y`, `PRS/PAIR/PAA`, `DZ/DOZ`, `SET`, `PIECE`.
 - Mã PO SAP dạng 2 chữ + 8 số (`CH10034200`) được nhận.
 - Ngày kiểu Mỹ `09/17/2026` → 17.09.2026; tên tháng viết sai (`Agu`, `Septenber`) vẫn hiểu.
+
+
+## Thay đổi của v11.53 (16.12.2026) — Order form: nhận form Avery "RFID sticker 34x54mm" (Corele)
+
+- Form `RFID sticker 34x54mm-AVV0177100/AVV0181100.xlsx` bị bỏ qua ("không nhận ra PO SCAVI hay form mẫu"): hồ sơ `AVERY_CORELE_RFID` chỉ tìm dòng tiêu đề `Quantity* | … | STYLE*` trong 3 dòng đầu, form mới có 2 dòng tên form + GLID nên tiêu đề nằm ở dòng 4 (gộp với dòng 5 `YEAR* / PRICE*`). Nay tìm trong 12 dòng đầu, các cột SIZE / COLOR / STYLE phải cùng dòng tiêu đề với Quantity.
+- Style form có hậu tố mà PO không ghi: form `L2103-1` ↔ Spec PO `L2103_BLACK#ĐEN` → ghép khi PO chỉ có một style cùng tiền tố và cùng size + màu Việt.
+- Thông báo "Chưa có form mẫu" liệt kê đủ các hồ sơ hiện có (trước chỉ ghi 2).
+- Kiểm tra: AVV0177100 Σ form 1.695 = Σ PO (6 dòng form không có trên PO ghi 0); AVV0181100 Σ form 7.797 = Σ PO (2 dòng 31141-1 size 90A ghi 0).
