@@ -40,12 +40,12 @@ a{color:var(--brand)}
 </head>
 <body>
 <div class="wrap">
-  <h1>Điền order form supplier từ PO SCAVI <span class="ver">v11.52 · 14.12.2026 · điền order form</span></h1>
+  <h1>Điền order form supplier từ PO SCAVI <span class="ver">v11.53 · 16.12.2026 · điền order form</span></h1>
   <p class="sub">Thả <b>PO SCAVI</b> (Excel "PURCHASE ORDER") cùng <b>form mẫu của supplier</b> (Excel đã có sẵn các dòng SKU). Công cụ ghép từng dòng form với dòng PO theo style – màu – size, điền <b>Số lượng</b> (và vài ô phần đầu nếu còn trống) rồi trả lại <b>đúng file form gốc</b> — chỉ các ô số lượng được sửa, định dạng, dropdown, công thức, control của Avery giữ nguyên. Mọi xử lý chạy trong trình duyệt (Chrome / Edge). Đối chiếu inbound vẫn ở <a href="index.html">trang chính</a>.</p>
   <div class="card">
     <div class="drop" id="drop">
       <div class="t">Kéo–thả PO SCAVI + form supplier vào đây</div>
-      <div class="d">.xlsx — nhận diện theo nội dung: PO SCAVI (bảng Material Code | Supp. Ref. | Spec. | Qty.) · Avery Lands' End STYLE ID Label (sheet REGULAR) · Avery size / care label order form (P25T-LE-SW…)</div>
+      <div class="d">.xlsx — nhận diện theo nội dung: PO SCAVI (bảng Material Code | Supp. Ref. | Spec. | Qty.) · Avery Lands' End STYLE ID Label (sheet REGULAR) · Avery size / care label order form (P25T-LE-SW…) · Avery Corele RFID sticker 34x54mm · Avery Lacoste care label · r-pac Haddad · Silver Printing Armani · Avery HK Adore Me</div>
       <input type="file" multiple accept=".xlsx">
     </div>
     <div id="detect" class="hint"></div>
@@ -64,6 +64,7 @@ a{color:var(--brand)}
     <ul class="rules">
       <li><b>Avery — Lands' End STYLE ID Label</b> (file "ID LABEL"): chỉ sheet <code>REGULAR</code>; mỗi dòng form có Style (B) · màu (F) · size (G) → dòng PO có Supp. Ref <code>ID</code> và Spec <code>style-màu-size</code> (vd <code>522866-BKY-10P</code>) → cột Quantity. Dòng form không có trên PO ghi 0 (tùy chọn).</li>
       <li><b>Avery — size / care label order form</b> (file "P25T-LE-SW - 522866 - …"): sheet có <em>Customer Item#</em> + <em>US Size</em> + <em>Quantity</em>; Item code lấy ở ô dưới "Customer Item#"; mỗi form một style (chọn sẵn theo tên file, có thể tick lại), cộng dồn các màu theo size; Spec PO <code>522866-P25T-LE-SW-US-BKY-2P</code>.</li>
+      <li><b>Avery — Corele RFID sticker 34x54mm</b> (file "RFID sticker 34x54mm-AVV…"): tiêu đề <em>Quantity* | CATEGORY* | SIZE* | COLOR* | STYLE* | BARCODE* | … | PO*</em> (dòng 1 hoặc dòng 4); Spec PO <code>L3008_BLACK#ĐEN</code> = style _ màu Anh # màu Việt → khóa style · size · màu Việt (Da, Đen). Style form có hậu tố (<code>L2103-1</code>) mà PO ghi <code>L2103</code> vẫn ghép khi không lẫn với style khác.</li>
       <li>Phần đầu form chỉ điền khi ô còn trống: PO# = số PO SCAVI, Order Date = Order Date của PO, Request Ship Date = ETD sớm nhất, Bill to = Buyer/Invoice To của PO. Ô Total là công thức → Excel tự tính lại khi mở.</li>
       <li>Mẫu form khác (nhánh khách khác của Avery, supplier khác): gửi một PO + một form đã điền mẫu để bổ sung hồ sơ mẫu.</li>
     </ul>
@@ -533,7 +534,7 @@ a{color:var(--brand)}
     },
   });
 
-  /* Avery — Corele V RFID sticker (file "Corele RFID sticker 34x54mm-AVV0155600 …"): sheet có dòng 1 "Quantity* | CATEGORY* | SIZE* | COLOR* | STYLE* |
+  /* Avery — Corele V RFID sticker (file "Corele RFID sticker 34x54mm-AVV0155600 …", "RFID sticker 34x54mm-AVV0177100"): sheet có dòng 1 (hoặc dòng 4) "Quantity* | CATEGORY* | SIZE* | COLOR* | STYLE* |
      BARCODE* | PRODUCTION YEAR* | PO* | RETAIL PRICE* | BRAND*", dòng dữ liệu từ dòng có STYLE; cột Quantity là cột A.
      PO: Spec "02169-6_4 Toasted almond/2 Black#4 Da/2 Đen" = style _ màu tiếng Anh # màu tiếng Việt; Size = cột Size; Order No (261022187) = cột PO* của form.
      Khóa: style | size | màu tiếng Việt (bỏ dấu, bỏ khoảng trắng) [+ Order No khi form ghi]. */
@@ -545,12 +546,16 @@ a{color:var(--brand)}
       for (const sh of book.sheets) {
         let hdrRow = 0; const cols = {};
         for (const [ref, c] of sh.cells) {
-          const R = splitRef(ref); if (R.row > 3) continue;
+          /* tiêu đề ở dòng 1 (form AVV0155600) hoặc dòng 4 sau 2 dòng tên form + GLID (form "RFID sticker 34x54mm-AVV0177100": B1 "Corele RFID sticker 34x54mm V2",
+             B2 "GLID: …", tiêu đề dòng 4 gộp với dòng 5 "YEAR* / PRICE*") → tìm trong 12 dòng đầu */
+          const R = splitRef(ref); if (R.row > 12) continue;
           const t = String(c.v || '').trim().toUpperCase().replace(/\*$/, '').trim();
           if (/^QUANTITY$/.test(t)) { cols.qty = R.L; hdrRow = hdrRow || R.row; }
           if (/^SIZE$/.test(t)) cols.size = R.L; if (/^COLOU?R$/.test(t)) cols.color = R.L; if (/^STYLE$/.test(t)) cols.style = R.L; if (/^PO$/.test(t)) cols.po = R.L; if (/^BARCODE$/.test(t)) cols.barcode = R.L;
         }
         if (!cols.qty || !cols.size || !cols.color || !cols.style) continue;
+        /* các cột phải cùng dòng tiêu đề với Quantity (tránh ghép nhầm chữ rải rác ở sheet khác) */
+        if ([cols.size, cols.color, cols.style].some((L) => !/^(SIZE|COLOU?R|STYLE)$/.test(cellS(sh, L + hdrRow).toUpperCase().replace(/\*$/, '').trim()))) continue;
         let first = 0, n = 0;
         for (let r = hdrRow + 1; r <= hdrRow + 3000; r++) { if (cellS(sh, cols.style + r)) { if (!first) first = r; n++; } else if (n) break; }
         if (!n) continue;
@@ -583,6 +588,16 @@ a{color:var(--brand)}
           const pre = [AZ(style), AZ(size)].join('|') + '|', ck = colorKey(color);
           const cands = [...byKeyNoPo.keys()].filter((x) => x.startsWith(pre) && !used.has(x)).filter((x) => { const c = x.slice(pre.length); return c.length >= 4 && (ck.startsWith(c) || c.startsWith(ck)); });
           if (cands.length === 1) { v = byKeyNoPo.get(cands[0]); hit = cands[0]; }
+        }
+        if (v == null) {
+          /* style của form có hậu tố mà PO không ghi: form "L2103-1" ↔ Spec PO "L2103_BLACK#ĐEN" (PO AVV0181100) → nhận khi PO không có style nào khác
+             cùng tiền tố, cùng size + màu, và style "L2103-1" không có nguyên dạng trên PO */
+          const fs = AZ(style), tail = '|' + AZ(size) + '|' + colorKey(color);
+          const stylesPo = [...new Set([...byKeyNoPo.keys()].map((x) => x.split('|')[0]))];
+          if (!stylesPo.includes(fs)) {
+            const cand = stylesPo.filter((ps) => ps.length >= 4 && ps !== fs && (fs.startsWith(ps) || ps.startsWith(fs)));
+            if (cand.length === 1 && byKeyNoPo.has(cand[0] + tail)) { hit = cand[0] + tail; v = byKeyNoPo.get(hit); }
+          }
         }
         if (v != null) { writes.push({ sheet: ctx.sheet, ref: cols.qty + r, num: v, what: `${style} · ${size} · ${color}${pno ? ' · PO ' + pno : ''}` }); used.add(hit); used.add(k); }
         else if (opts.zeroMissing) { writes.push({ sheet: ctx.sheet, ref: cols.qty + r, num: 0, what: `${style} · ${size} · ${color} (không có trên PO)` }); zero.push(`${style} ${size} ${color}`); }
@@ -1028,7 +1043,7 @@ a{color:var(--brand)}
         h += `<tr><td><b>${esc(f.file.name)}</b></td><td>${esc(f.profile.name)}</td><td>${esc(f.ctx.sheet)}</td><td>${p ? esc(p.po.po) : '<span class="bad">chưa có PO</span>'}</td><td>${opt}</td></tr>`;
       });
       h += '</tbody></table>';
-    } else h += '<div class="hint" style="margin-top:8px">Chưa có form mẫu của supplier (hiện hỗ trợ: Avery Lands\' End STYLE ID Label · Avery size / care label order form).</div>';
+    } else h += '<div class="hint" style="margin-top:8px">Chưa có form mẫu của supplier (hiện hỗ trợ: ' + esc(PROFILES.map((p) => p.name.replace(/^.*?—\s*/, '')).join(' · ')) + ').</div>';
     $('#files').innerHTML = h;
     $('#files').querySelectorAll('input[type=checkbox]').forEach((cb) => cb.addEventListener('change', (e) => {
       const f = ST.forms[+e.target.dataset.f], k = e.target.dataset.k;
