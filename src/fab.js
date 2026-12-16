@@ -981,6 +981,20 @@ function readCelebPkl(wb, fname) {
    N.W. (LBS) | SỐ LƯỢNG | UNIT | CONTRACT #; sheet DETAIL từng cuộn (BATCH # | ROLL # | G.W. | N.W. | 數量). Hàng nội địa: không vận đơn,
    không tờ khai. Trọng lượng LBS → kg (×0,45359237); số kiện = số cuộn (PACKAGES TOTAL = tổng ROLL #). */
 const LBS_KG = 0.45359237;
+/* hai chuỗi chuẩn hóa gần giống nhau: bằng nhau, hoặc chứa nhau (≥ 5 ký tự), hoặc sai 1 ký tự (packing list gõ "INVITNG VIOLET") */
+function azNear(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length >= 5 && b.length >= 5 && (a.includes(b) || b.includes(a))) return true;
+  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 6) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
 function readEcotextilePkl(wb, fname) {
   let head = '';
   for (const w of wb.worksheets) for (let r = 1; r <= Math.min(12, w.rowCount); r++) head += rowText(w, r) + ' ';
@@ -2476,11 +2490,16 @@ function readJinsung(wb) {
     price: colBy(wi, hr, /UNIT\s*PRICE/i), amt: colBy(wi, hr, /AMOUNT/i),
   };
   const items = [];
-  let total = NaN, totalQty = NaN;
+  const fees = [];   // dòng phí không có số lượng: "JSU0011700 | CERTIFICATE OF ORIGIN FEE | | | 10" → Surcharge Item của PO đó trên SAP
+  let total = NaN, totalQty = NaN, surchargeHeader = 0;
   for (let r = hr + 1; r <= wi.rowCount; r++) {
     const po = T(wi, r, C.po);
     if (/^TOTAL/i.test(po)) { total = N(wi, r, C.amt); totalQty = N(wi, r, C.qty); break; }
     const q = N(wi, r, C.qty), px = N(wi, r, C.price);
+    if (po && (isNaN(q) || q <= 0) && !isNaN(N(wi, r, C.amt)) && N(wi, r, C.amt) !== 0) {
+      const amt = N(wi, r, C.amt), desc = T(wi, r, C.color) || 'phụ phí';
+      if (isNaN(px) || px === amt) { fees.push({ po: poSap(po), desc, amt }); continue; }
+    }
     if (!po || isNaN(q) || q <= 0) continue;
     let art = '';
     for (let c = C.amt + 1; c <= C.amt + 4; c++) { const t = T(wi, r, c); if (t) { art = t; break; } }
@@ -2496,10 +2515,19 @@ function readJinsung(wb) {
       printed: /PRINT/i.test(art),
     });
   }
+  /* phí ghi dòng riêng (C/O fee…) gắn vào dòng hàng cùng PO (dòng SL lớn nhất) — thành tiền dòng gồm phí, so với Surcharge Item;
+     PO không có dòng hàng trên hóa đơn → phụ phí mức tổng */
+  for (const f of fees) {
+    const its = items.filter((it) => it.po === f.po).sort((a, b) => b.qty - a.qty);
+    if (!its.length) { surchargeHeader = r3(surchargeHeader + f.amt); continue; }
+    const it = its[0];
+    it.surcharge = r3((it.surcharge || 0) + f.amt); it.amount = r3(it.amount + f.amt);
+    it.info = (it.info || []).concat([`Hóa đơn có dòng riêng "${f.desc}" ${f.amt} USD cho PO ${f.po} — đã cộng vào thành tiền dòng này để so với Surcharge Item của SAP`]);
+  }
   /* PACKING DETAILS theo màu */
   const groups = [];
   if (wp) {
-    let art = '', color = '', g = null;
+    let art = '', color = '', g = null, lastCtn = '';
     const hr2 = findRow(wp, /C\/NO/i, 20) || 7;
     const P = { art: 1, ctn: colBy(wp, hr2, /C\/NO/i) || 2, nw: 0, gw: 0, roll: 0, yds: 0 };
     for (let c = 1; c <= 24; c++) {
@@ -2516,22 +2544,26 @@ function readJinsung(wb) {
     for (let r = hr2 + 2; r <= wp.rowCount; r++) {
       const a = T(wp, r, P.art);
       const ctn = N(wp, r, P.ctn), yds = N(wp, r, P.yds);
+      /* dòng kiện = có YRDS ở cột tổng (ô C/NO có thể bỏ trống — JSPI-26292 kiện TANGERINE ZING) */
+      const isCtn = !isNaN(yds) && yds > 0 && !/^COLOR\s*TOTAL|^TOTAL/i.test(a);
       if (/^COLOR\s*TOTAL/i.test(a)) {
         if (g) { const tv = N(wp, r, P.yds); if (!isNaN(tv)) g.total = r3(tv); const nw = N(wp, r, P.nw), gw = N(wp, r, P.gw), rc = N(wp, r, P.roll); if (!isNaN(nw)) g.nw = r3(nw); if (!isNaN(gw)) g.gw = r3(gw); if (!isNaN(rc)) g.rollCount = rc; }
         g = null; continue;
       }
       if (/^TOTAL/i.test(a)) break;
-      if (a && !isNaN(ctn)) { art = a; color = T(wp, r + 1, P.art); g = getG(); }
-      if (isNaN(ctn) || isNaN(yds)) continue;
+      if (a && isCtn) { art = a; color = T(wp, r + 1, P.art); g = getG(); }
+      if (!isCtn) continue;
       if (!g) g = getG();
-      g.cartons += 1; g.total = r3(g.total + yds);
+      /* ô C/NO trống = lô tiếp theo trong CÙNG kiện với dòng trên (kiện 30: lot 1 INVITNG VIOLET + lot 2 TANGERINE ZING) → không đếm thêm kiện */
+      if (isNaN(ctn)) g.sharedCtn = (g.sharedCtn || []).concat([lastCtn || '?']); else { g.cartons += 1; lastCtn = String(ctn); }
+      g.total = r3(g.total + yds);
       g.nw = r3(g.nw + (N(wp, r, P.nw) || 0)); g.gw = r3(g.gw + (N(wp, r, P.gw) || 0)); g.rollCount += (N(wp, r, P.roll) || 0);
-      g.rolls.push({ no: String(ctn), qty: yds, nw: N(wp, r, P.nw), gw: N(wp, r, P.gw) });
+      g.rolls.push({ no: isNaN(ctn) ? '?' : String(ctn), qty: yds, nw: N(wp, r, P.nw), gw: N(wp, r, P.gw) });
     }
     groups.forEach((x) => { x.rolls = []; });   // "rolls" ở đây là kiện, không phải cây → không đưa vào bảng lô
     /* chia trọng lượng (gross) + số kiện của màu cho các dòng hóa đơn cùng mã vải + màu theo tỷ lệ yds */
     for (const x of groups) {
-      const its = items.filter((it) => AZ(it.colorText) === AZ(x.color) && artHit(x.article, it.article));
+      const its = items.filter((it) => azNear(AZ(it.colorText), AZ(x.color)) && artHit(x.article, it.article));
       const sum = its.reduce((a, it) => a + it.qty, 0);
       if (!its.length || sum <= 0) continue;
       const shares = its.map((it) => it.qty / sum);
@@ -2545,14 +2577,15 @@ function readJinsung(wb) {
       raw.map((v, i) => ({ i, f: v - Math.floor(v) })).sort((a, b) => b.f - a.f).forEach((o) => { if (left > 0) { pk[o.i] += 1; left--; } });
       its.forEach((it, i) => {
         it.weightKg = w[i]; it.nwKg = nw[i]; it.pkgs = pk[i];
-        it.pklGroupNote = `${x.color} ${x.article}: ${x.total} yds · ${x.cartons} kiện · G.W ${x.gw} kg${its.length > 1 ? ` chia cho ${its.length} PO theo yds` : ''}`;
+        it.pklGroupNote = `${x.color} ${x.article}: ${x.total} yds · ${x.cartons} kiện · G.W ${x.gw} kg${its.length > 1 ? ` chia cho ${its.length} PO theo yds` : ''}`
+          + (x.sharedCtn ? ` — đóng chung kiện ${x.sharedCtn.join(', ')} với màu đứng trước trên packing list` : '');
         it.pkgZero = pk[i] === 0 && it.qty > 0;
       });
     }
   }
   return {
     profile: 'JINSUNG', supplier: 'Jin Sung Global',
-    inv: { no, invNo: no, invDate, items, currency: 'USD', unitDefault: 'YD', surchargeHeader: 0, total, totalQty, amountInclSur: true,
+    inv: { no, invNo: no, invDate, items, currency: 'USD', unitDefault: 'YD', surchargeHeader, total, totalQty, amountInclSur: true,
       hasSapPo: true, weightUnit: 'KG' },
     pkl: groups.length ? { groups, unit: 'YD', level: 'color', sumDoc: true } : null,
   };
@@ -3104,6 +3137,7 @@ function analyzeFab(inv, pkl, rows, opts) {
     if (unitNote) note += ' ' + unitNote;
     if (pklSoftNote) note += pklSoftNote;
     if ((it.warn || []).length) note += ' ⚠ ' + it.warn.join('; ') + '.';
+    if ((it.info || []).length) note += ' ' + it.info.join('. ') + '.';
     if (alt.length && hit.length === 1 && status.indexOf('KHỚP') === 0) {
       const altNames = alt.map((x) => String(x.color || '').trim()).filter(Boolean);
       note += altNames.length ? ` (PO còn ${alt.length} dòng màu khác: ${altNames.slice(0, 3).join(' · ')})` : ` (PO còn ${alt.length} dòng cùng mã khác size / loại)`;
@@ -3131,7 +3165,7 @@ function analyzeFab(inv, pkl, rows, opts) {
           x.r.setWUnit = inv.weightUnit || 'KG';
         });
         note += ` Đã ghi Total Weight ${it.weightKg} kg (gross) · Number of Packages ${it.pkgs}` + (it.pklGroupNote ? ` — packing list ${it.pklGroupNote}.` : '.');
-        if (it.pkgZero) note += ` ⚠ Dòng này chia ra 0 kiện (phần yds quá nhỏ so với các PO khác cùng màu) — buyer quyết định cách chia kiện.`;
+        if (it.pkgZero) note += ` ⚠ Dòng này ra 0 kiện (yds quá nhỏ so với các PO khác cùng màu, hoặc đóng chung kiện với màu khác) — buyer quyết định cách ghi Number of Packages.`;
       }
     }
 

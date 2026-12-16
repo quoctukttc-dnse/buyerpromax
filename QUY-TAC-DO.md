@@ -1447,6 +1447,25 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.53 (16.12.2026) — Jin Sung: dòng phí C/O trên hóa đơn, kiện bỏ trống C/NO, màu gõ sai chính tả (JSPI-26292)
+
+Lô **JSPI-26292** (15.12.2026, 10 dòng, 43.096 yds, 100 kiện, G.W 5.154,6 kg) báo **LỆCH GIÁ TRỊ** ở JSU0011700 TANGERINE ZING: hóa đơn
+262 × 2,93 = 767,66 nhưng inbound tính 777,66. Nguyên nhân: hóa đơn có dòng riêng `JSU0011700 | CERTIFICATE OF ORIGIN FEE | | | 10`
+(không số lượng) và SAP ghi 10 USD này vào **Surcharge Item** của dòng PO JSU0011700; bộ đọc v11.50 bỏ qua dòng không có số lượng.
+
+1. **Dòng phí** — dòng có PO + thành tiền nhưng không có số lượng (và không có đơn giá, hoặc đơn giá = thành tiền) là **phụ phí**: cộng
+   vào thành tiền của dòng hàng cùng PO (dòng SL lớn nhất nếu PO có nhiều dòng) và ghi `surcharge` để so với Surcharge Item của SAP
+   (hóa đơn Jin Sung dùng `amountInclSur`); ghi chú nêu rõ tên phí và số tiền. PO không có dòng hàng → phụ phí mức tổng.
+   Kết quả: 777,66 = 777,66, KHỚP. Dòng TOTAL (123.540,30) đã gồm phí nên tổng vẫn khớp.
+2. **Kiện bỏ trống C/NO** — trên PACKING DETAILS, kiện 30 chứa lot 1 INVITNG VIOLET và lot 2 TANGERINE ZING; dòng lot 2 không ghi C/NO
+   nên v11.50 bỏ mất cả nhóm TANGERINE ZING (không có trọng lượng / kiện). Giờ dòng kiện nhận theo cột YRDS có số; C/NO trống = lô
+   tiếp theo trong CÙNG kiện (không đếm thêm kiện, ghi "đóng chung kiện 30 với màu đứng trước") → tổng vẫn 100 kiện, 5.154,6 kg.
+   Dòng chung kiện ra 0 kiện kèm ⚠ để buyer quyết định ghi Number of Packages.
+3. **Màu gõ sai** — packing list ghi `INVITNG VIOLET`, hóa đơn `INVITING VIOLET`: so màu cho phép sai 1 ký tự hoặc chứa nhau (≥ 5 ký tự)
+   khi chia trọng lượng / kiện của màu cho các PO.
+
+---
+
 ## Thay đổi của v11.52 (14.12.2026) — Ecotextile Vietnam (vải nội địa): HĐ GTGT PDF + CARGO RECEIPT Excel, điền trọng lượng / số cuộn
 
 Bộ chứng từ **1C26TYY#00005071** (10.12.2026) của **Công ty TNHH Ecotextile (Việt Nam)** do Châu Anh gửi: hóa đơn GTGT (PDF, MISA

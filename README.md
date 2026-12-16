@@ -1,4 +1,4 @@
-# Inbound SAP – Đối chiếu hóa đơn (v11.52 — 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
+# Inbound SAP – Đối chiếu hóa đơn (v11.53 — 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
 
 Trang web tĩnh (1 file `index.html`) xử lý **nhiều hóa đơn cùng lúc**: điền số/ngày hóa đơn vào file
 inbound SAP và đối chiếu số lượng – đơn giá – thành tiền giữa **hóa đơn – inbound – packing list – PO SCAF-SCAX**.
@@ -284,6 +284,8 @@ Kết quả **29/29 KHỚP**, 8 file `INB_1C26TPC-0000526x_04.11.2026.xlsx` mỗ
 - G.W (kg) và số kiện của màu chia cho từng PO theo tỷ lệ yds (kiện làm tròn theo phần dư lớn nhất, tổng vẫn đúng) → điền
   `Total Weight` / `Unit of Weight` KG / `Number of Packages` trên inbound; dòng chia ra 0 kiện được cảnh báo ⚠ để buyer tự chia;
   `Bill of Lading` để trống (chứng từ hàng không, không có số vận đơn). Lô JSPI-26292-2: 10/10 KHỚP, 20.162 yds, 2.303,2 kg, 50 kiện.
+- v11.53 (lô JSPI-26292): dòng phí riêng trên hóa đơn (`CERTIFICATE OF ORIGIN FEE 10` theo PO) cộng vào dòng hàng cùng PO để so với
+  Surcharge Item của SAP; kiện bỏ trống C/NO = lô tiếp theo trong cùng kiện (không đếm thêm); màu gõ sai 1 ký tự (`INVITNG VIOLET`) vẫn khớp.
 
 ## ITL — packing list "Delivery Captured" + inbound nhiều mã invoice cho cùng mã hàng (v11.47–v11.49)
 
