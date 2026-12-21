@@ -34,6 +34,8 @@ Hồ sơ mẫu hiện có (`PROFILES` trong `order.js`):
   (cột Accessories XXS…3XL, hoặc SizeC/SizeK) ↔ PO Supp. Ref `FGUW154x35ADVN`, Spec `CARE LABEL FGUW AH795/FGUW`, Size của PO. Dòng PO `…/FGUW ADD`,
   `… ADD1` (trang phụ, cùng số lượng) **không cộng** vào form — form ghi số bộ nhãn. Phần đầu: Order Date, Required Ship Date (ETD), Bill-to Company /
   Address khi trống. Thử: 8 size, Σ 57 = Σ PO dòng gốc, **trùng 8/8** với bản buyer điền.
+  Spec dạng `Care label FGUW/5H9002/FGUW_the hien Size` (PO AVV0190000, style mở đầu bằng số): style = đoạn sau item code trước `/`;
+  thử 32 dòng form, Σ 119.326 = Σ PO dòng gốc.
 - **r-pac — Lacoste SMS order file (Haddad)** và **HADDAD Korean Hang Tag Order Form**: OF do Packaging điền sẵn mọi cột (Haddad PO#, barcode, key…), buyer
   chỉ điền số lượng; một PO SCAVI gồm nhiều ref Haddad, OF là một ref (lấy từ tên file `…_7933_334`, `… 7867`, có thể tick lại). PO (RPV…) Spec
   `P6107H Hangtag/7933/34/02S` = item / ref / mã thị trường / màu, Size `10A/S`. SMS (sheet `Data_…`, dòng tiêu đề có `Order quantity`): khóa Item code ·

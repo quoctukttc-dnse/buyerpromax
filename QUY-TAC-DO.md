@@ -1956,3 +1956,10 @@ không có packing list và báo SAI GIÁ TRỊ.
 - PO AVV0187800 (pack 6 màu, style 02268 / 07144-1): màu tiếng Việt sau "#" của Spec khác tên trên form ("Hồng" ↔ "Hồng Pastel", "Vani" ↔ "Trắng Kem", "Xanh Ice" ↔ "Xanh Pastel", "3 Xanh đậm" ↔ "3 Xanh Navy"), dòng "Hint of Mint" không có "#" → nhiều dòng form không ghép được.
 - Form Packaging gửi luôn có sheet phụ (`Sheet2`: PO No | Năm sx | Barcode | Kind | Brand | Style | COLOR | MÀU | SIZE …) nối barcode với màu tiếng Anh, khớp đúng phần màu Anh của Spec PO. Nay ghép trước theo style · size · màu tiếng Anh (barcode của form → COLOR ở sheet phụ; không có barcode thì theo style · size · MÀU), không được mới dùng màu tiếng Việt như cũ.
 - Kiểm tra: AVV0187800 50/50 dòng, Σ form 3.213 = Σ PO; AVV0168500 3.143, AVV0177100 1.695, AVV0181100 7.797 không đổi.
+
+## Thay đổi (21.12.2026) — Order form care label Lacoste: style dạng số-chữ-số trong Spec PO
+
+- PO AVV0190000 (B'Lao Sport, Men) ghi Spec `Care label FGUW/5H9002/FGUW_the hien Size`: style `5H9002`, `6H7982`, `5H6782`, `6H9021` mở đầu bằng số. Quy tắc cũ chỉ nhận style dạng `AH795` (2 chữ + 3–4 số) nên mọi dòng PO có style rỗng, 32 dòng form đều ghi 0 (Σ form 0).
+- Style nay lấy là đoạn ngay sau item code (FGUW), trước dấu `/` (ngăn bằng khoảng trắng, `/`, `_` hoặc `-`); không được thì dùng quy tắc cũ. Dòng `… ADD`, `… ADD1`, `… ADD2` vẫn không cộng.
+- "Mã trên PO không có dòng form" chỉ báo nhóm có dòng gốc: dòng `FGUW ADD2` (nhãn 77x35, không có size) không bị báo nữa.
+- Kiểm tra: AVV0190000 21 dòng có số, 11 dòng không có trên PO ghi 0, Σ form 119.326 = Σ PO dòng gốc (bằng số nhãn tearable của PO). Spec cũ `CARE LABEL FGUW AH795/FGUW` vẫn ra style AH795.
