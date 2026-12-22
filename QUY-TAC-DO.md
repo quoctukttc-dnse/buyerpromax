@@ -321,8 +321,8 @@ mọi ký tự không phải chữ/số:
 
 | Điểm | Tình huống | Ví dụ thật |
 |---|---|---|
-| 10 | giống hệt | `UGW MARINE matching color w F25-LCST-004` ↔ y hệt |
-| 9 | một bên là **tiền tố** của bên kia | `ROSEWATER` ↔ `ROSEWATER - WNLI0857429-E` · `SILVER SATIN` ↔ `SILVER SATIN-0500552` |
+| 10 | giống hệt, hoặc cùng lõi màu + cùng đuôi "matching w <style>" (v11.56) | `UGW MARINE matching color w F25-LCST-004` ↔ y hệt · `S4G ZELIG matching w F25-LCST-005` ↔ `S4G ZELIG MATCHING COLOR W F25-LCST-005` |
+| 9 | một bên là **tiền tố** của bên kia (một bên có đuôi "matching", bên kia không → tối đa 5, v11.56) | `ROSEWATER` ↔ `ROSEWATER - WNLI0857429-E` · `SILVER SATIN` ↔ `SILVER SATIN-0500552` |
 | 8 | một bên **nằm trong** bên kia | `BLACK 19-4201TSX` ⊂ `…SOLID BLACK 19-4201 TSX_NLK107341 SHADE C` |
 | 7 | tên màu inbound có trong **mô tả** của chứng từ | |
 | 6 | trùng **lõi màu** (đã bỏ phần "matching color w F25-LCST-004", ngoặc, "Non organic"…) | `UGW MARINE matching color w F25-LCST-004` ↔ `UGW MARINE matching w F25-LCST-005` |
@@ -1446,6 +1446,23 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   ứng viên trong PO (theo item code trong Supp. Ref / Spec), chọn sẵn theo ô *LE style#* (6 số) hoặc tên file, màu/COO theo token tên file; plan lọc style/màu/COO,
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
+
+## Thay đổi của v11.56 (22.12.2026) — So màu: đuôi "matching w <style>" xét trước luật tiền tố (J&H Yubo, HĐ 1C26TYY#00002301)
+
+File SAP ZMME0032 (22.12.2026) có hai dòng cùng mã vải `F25-LCST-002` trên cùng PO: `MFKNSJSL0520061` màu `S4G ZELIG` và
+`MFKNSJSL0520084` màu `S4G ZELIG MATCHING COLOR W F25-LCST-005`. Dòng hóa đơn ghi `S4G ZELIG matching w F25-LCST-005` nhưng
+công cụ điền vào 061. Nguyên nhân: bảng điểm màu cho "một bên là tiền tố" **9 điểm** (`S4G ZELIG` là tiền tố của tên màu trên
+hóa đơn) xét trước luật lõi màu + đuôi "matching" (chỉ 6 + 1 = 7 điểm) → 061 thắng dù 084 mới đúng đuôi.
+
+1. Tách **đuôi "matching (color) w <style>"** ngay sau phép so giống hệt: cùng lõi màu + cùng đuôi (viết khác nhau "matching color w" /
+   "matching w") → **10 điểm**, coi như giống hệt.
+2. Một bên có đuôi "matching", bên kia không → các luật tiền tố / nằm trong / có trong mô tả bị **chặn ở 5 điểm** (đúng tinh thần Y7:
+   "một bên có một bên không −1"). Nhờ vậy `…084` (10) thắng `…061` (5); file inbound chỉ có dòng không đuôi thì 5 điểm vẫn đủ khớp.
+   Các cặp cũ không đổi: `UGW MARINE matching color w F25-LCST-004` ↔ cùng đuôi 10 · khác đuôi (F25-LCST-005) 4 · `ROSEWATER` ↔
+   `ROSEWATER - WNLI0857429-E` 9 · `BLACK 19-4201TSX` ⊂ mô tả 8.
+3. Bảng điểm ở mục "So màu" được cập nhật tương ứng. Hồi quy: ITL 3193, Jin Sung JSPI-26292 / -2, Ecotextile 5071 vẫn khớp toàn bộ.
+
+---
 
 ## Thay đổi của v11.55 (16.12.2026) — Jin Sung: dòng phí C/O trên hóa đơn, kiện bỏ trống C/NO, màu gõ sai chính tả (JSPI-26292)
 

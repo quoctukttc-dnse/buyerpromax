@@ -63,16 +63,22 @@ function colorScore(invColor, inbColor, wide) {
   const a = AZ(invColor), b = AZ(inbColor);
   if (!a || !b) return 0;
   if (a === b) return 10;                                   // giống hệt
-  if (a.startsWith(b) || b.startsWith(a)) return 9;         // một bên là tiền tố
-  if (a.includes(b) || b.includes(a)) return 8;             // một bên nằm trong bên kia
-  const w = AZ(String(wide == null ? '' : wide) + ' ' + String(invColor));
-  if (w.includes(b)) return 7;                              // tên màu inbound có trong mô tả
+  /* đuôi "matching (color) w <style>" xét TRƯỚC luật tiền tố (v11.56): hóa đơn "S4G ZELIG matching w F25-LCST-005" phải về dòng
+     inbound "S4G ZELIG MATCHING COLOR W F25-LCST-005" (cùng lõi + cùng đuôi → 10) chứ không về "S4G ZELIG" (tiền tố → trước đây 9 > 7).
+     Một bên có đuôi, một bên không → tối đa 5 (Y7), để dòng có đuôi khớp thắng; không có dòng nào khác thì 5 vẫn đủ để khớp. */
+  const ta = colorTail(invColor), tb = colorTail(inbColor);
   const ca = AZ(colorCore(invColor)), cb = AZ(colorCore(inbColor));
+  const tailOk = !!ta && !!tb && (ta === tb || ta.indexOf(tb) >= 0 || tb.indexOf(ta) >= 0);
+  if (tailOk && ca && ca === cb) return 10;
+  const cap = ((ta && !tb) || (!ta && tb)) ? 5 : 10;
+  if (a.startsWith(b) || b.startsWith(a)) return Math.min(9, cap);         // một bên là tiền tố
+  if (a.includes(b) || b.includes(a)) return Math.min(8, cap);             // một bên nằm trong bên kia
+  const w = AZ(String(wide == null ? '' : wide) + ' ' + String(invColor));
+  if (w.includes(b)) return Math.min(7, cap);                              // tên màu inbound có trong mô tả
   if (ca && cb) {
     /* lõi màu trùng nhau → phân xử bằng phần "matching w <style>":
        khớp +1 · khác nhau −2 · một bên có một bên không −1                       */
-    const ta = colorTail(invColor), tb = colorTail(inbColor);
-    const tie = (ta && tb) ? ((ta === tb || ta.indexOf(tb) >= 0 || tb.indexOf(ta) >= 0) ? 1 : -2) : ((ta || tb) ? -1 : 0);
+    const tie = (ta && tb) ? (tailOk ? 1 : -2) : ((ta || tb) ? -1 : 0);
     if (ca === cb) return 6 + tie;                          // trùng lõi màu
     if (ca.startsWith(cb) || cb.startsWith(ca) || ca.includes(cb) || cb.includes(ca)) return 5 + tie;
   }

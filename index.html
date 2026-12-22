@@ -115,7 +115,7 @@ code{background:var(--brand-soft);padding:1px 5px;border-radius:4px;font-size:12
 </head>
 <body>
 <div class="wrap">
-  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.55 · 16.12.2026 · 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
+  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.56 · 22.12.2026 · 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
   <p class="sub" style="margin-bottom:8px">Công cụ phụ: <a href="order.html"><b>Điền order form supplier từ PO SCAVI</b></a> (Avery Lands' End ID Label · size / care label form) — trang riêng, không ảnh hưởng phần đối chiếu.</p>
   <p class="sub">Kéo cả thư mục (nhiều hóa đơn) vào đây. Công cụ tự nhận diện <b>chủ hàng</b> và loại file — trimming (hóa đơn PDF của ITL, Inkava, Thiên Gia), vải (chứng từ Excel của Techwork, New Style–BLAO, Quanzhou Hengyu, J&amp;H Yubo) và <b>mọi chủ hàng khác</b> bằng bộ đọc chung (Excel/PDF có bảng hàng: Capital, Carvico, Celeb, Cheung Hing, Derun, Stretchline, Pioneer, PT Winner, Hoa Nghiêm, Freetex…) — ghép thành từng bộ rồi đối chiếu. Chưa có inbound thì xuất <b>danh sách PO</b> để tạo trên SAP; chưa có packing list thì chỉ đối chiếu với hóa đơn. PDF dạng ảnh (scan) được OCR ngay trong trình duyệt (cần mạng, kết quả gắn nhãn để kiểm tra kỹ); file .xls và Word .doc (97-2003) được đọc ngay trong trình duyệt; chủ hàng chưa được huấn luyện thì công cụ cảnh báo và đề nghị liên hệ người phụ trách. Mọi xử lý chạy trong trình duyệt.</p>
 
@@ -465,16 +465,22 @@ function colorScore(invColor, inbColor, wide) {
   const a = AZ(invColor), b = AZ(inbColor);
   if (!a || !b) return 0;
   if (a === b) return 10;                                   // giống hệt
-  if (a.startsWith(b) || b.startsWith(a)) return 9;         // một bên là tiền tố
-  if (a.includes(b) || b.includes(a)) return 8;             // một bên nằm trong bên kia
-  const w = AZ(String(wide == null ? '' : wide) + ' ' + String(invColor));
-  if (w.includes(b)) return 7;                              // tên màu inbound có trong mô tả
+  /* đuôi "matching (color) w <style>" xét TRƯỚC luật tiền tố (v11.56): hóa đơn "S4G ZELIG matching w F25-LCST-005" phải về dòng
+     inbound "S4G ZELIG MATCHING COLOR W F25-LCST-005" (cùng lõi + cùng đuôi → 10) chứ không về "S4G ZELIG" (tiền tố → trước đây 9 > 7).
+     Một bên có đuôi, một bên không → tối đa 5 (Y7), để dòng có đuôi khớp thắng; không có dòng nào khác thì 5 vẫn đủ để khớp. */
+  const ta = colorTail(invColor), tb = colorTail(inbColor);
   const ca = AZ(colorCore(invColor)), cb = AZ(colorCore(inbColor));
+  const tailOk = !!ta && !!tb && (ta === tb || ta.indexOf(tb) >= 0 || tb.indexOf(ta) >= 0);
+  if (tailOk && ca && ca === cb) return 10;
+  const cap = ((ta && !tb) || (!ta && tb)) ? 5 : 10;
+  if (a.startsWith(b) || b.startsWith(a)) return Math.min(9, cap);         // một bên là tiền tố
+  if (a.includes(b) || b.includes(a)) return Math.min(8, cap);             // một bên nằm trong bên kia
+  const w = AZ(String(wide == null ? '' : wide) + ' ' + String(invColor));
+  if (w.includes(b)) return Math.min(7, cap);                              // tên màu inbound có trong mô tả
   if (ca && cb) {
     /* lõi màu trùng nhau → phân xử bằng phần "matching w <style>":
        khớp +1 · khác nhau −2 · một bên có một bên không −1                       */
-    const ta = colorTail(invColor), tb = colorTail(inbColor);
-    const tie = (ta && tb) ? ((ta === tb || ta.indexOf(tb) >= 0 || tb.indexOf(ta) >= 0) ? 1 : -2) : ((ta || tb) ? -1 : 0);
+    const tie = (ta && tb) ? (tailOk ? 1 : -2) : ((ta || tb) ? -1 : 0);
     if (ca === cb) return 6 + tie;                          // trùng lõi màu
     if (ca.startsWith(cb) || cb.startsWith(ca) || ca.includes(cb) || cb.includes(ca)) return 5 + tie;
   }
