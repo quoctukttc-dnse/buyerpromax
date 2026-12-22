@@ -2533,8 +2533,13 @@ function readJinsung(wb) {
   /* PACKING DETAILS theo màu */
   const groups = [];
   if (wp) {
-    let art = '', color = '', g = null, lastCtn = '';
+    let art = '', color = '', g = null, lastCtn = '', pendArt = '';
     const hr2 = findRow(wp, /C\/NO/i, 20) || 7;
+    /* mã vải: cột DESCRIPTION đầu sheet ("JS-6923B POLYESTER 95%…") + mã trên hóa đơn; ô cột A là mã vải hay tên màu
+       nhận theo danh sách này (chỗ ngắt trang: mã vải nằm ở dòng YDS phía trên, tên màu nằm ngay trên dòng kiện — JSPI-26299 RED OBSESSION) */
+    const artSet = new Set(items.map((it) => AZ(it.article)).filter(Boolean));
+    for (let r = 1; r < hr2; r++) for (let c = 1; c <= 4; c++) { const m = T(wp, r, c).match(/^([A-Z]{1,4}-?\d{3,6}[A-Z]{0,2})\b/i); if (m) artSet.add(AZ(m[1])); }
+    const isArt = (t) => !!t && (artSet.has(AZ(t)) || /^[A-Z]{1,4}-\d{3,6}[A-Z]{0,2}(\s*\(.*\))?$/i.test(t.trim()));
     const P = { art: 1, ctn: colBy(wp, hr2, /C\/NO/i) || 2, nw: 0, gw: 0, roll: 0, yds: 0 };
     for (let c = 1; c <= 24; c++) {
       const t = T(wp, hr2 + 1, c).toUpperCase();
@@ -2557,7 +2562,11 @@ function readJinsung(wb) {
         g = null; continue;
       }
       if (/^TOTAL/i.test(a)) break;
-      if (a && isCtn) { art = a; color = T(wp, r + 1, P.art); g = getG(); }
+      if (a && isCtn) {
+        if (isArt(a)) { art = a; color = T(wp, r + 1, P.art); }       // bố cục thường: mã vải ở dòng kiện, màu ở dòng YDS dưới
+        else { color = a; if (pendArt) art = pendArt; }                // ngắt trang: màu ở dòng kiện, mã vải đã ghi ở dòng YDS trên
+        pendArt = ''; g = getG();
+      } else if (a && !isCtn && isArt(a)) pendArt = a;
       if (!isCtn) continue;
       if (!g) g = getG();
       /* ô C/NO trống = lô tiếp theo trong CÙNG kiện với dòng trên (kiện 30: lot 1 INVITNG VIOLET + lot 2 TANGERINE ZING) → không đếm thêm kiện */

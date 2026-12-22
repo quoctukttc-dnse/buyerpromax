@@ -1447,6 +1447,21 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.57 (22.12.2026) — Jin Sung: ngắt trang trên PACKING DETAILS đảo chỗ mã vải / tên màu (JSPI-26299)
+
+Lô **JSPI-26299** (22.12.2026, 9 dòng, 21.990 yds, 50 kiện, G.W 2.722,3 kg): RED OBSESSION JS-26070A (JSU0013000 4.722 + JSU0013100
+7.052 = 11.774 yds, COLOR TOTAL 11.774) bị báo **LỆCH PKL** với "packing list 6428". Ở chỗ ngắt trang (kiện 13 → 14) sheet PA ghi
+`JS-26070A` trên dòng YDS phía trên và `RED OBSESSION` ngay trên dòng kiện 14 — ngược bố cục thường (mã vải ở dòng kiện, màu ở dòng
+YDS dưới). Bộ đọc v11.50 coi "RED OBSESSION" là mã vải mới nên tách màu này làm hai nhóm (6.428 + 5.346).
+
+1. Ô cột A trên dòng kiện được phân loại **mã vải hay tên màu**: mã vải = có trong cột DESCRIPTION đầu sheet (`JS-6923B …`,
+   `JS-26070A …`) hoặc trong các dòng hóa đơn, hoặc có dạng `XX-9999X`; còn lại là tên màu.
+2. Dòng kiện mang tên màu → màu = ô đó, mã vải = mã đã ghi ở dòng YDS phía trên (nếu có) hoặc mã đang dùng; dòng YDS mang mã vải
+   → ghi nhớ cho dòng kiện kế tiếp. Nhóm theo khóa mã vải + màu nên hai nửa gộp lại đúng 11.774 yds · 24 kiện · 1.344,2 kg.
+3. Kết quả: 9/9 KHỚP; file INB điền 21.990 yds, 2.722,3 kg, 50 kiện (DEEP AUBURN và VS WHITE đóng chung kiện với màu đứng trước → 0 kiện, có ⚠).
+
+---
+
 ## Thay đổi của v11.56 (22.12.2026) — So màu: đuôi "matching w <style>" xét trước luật tiền tố (J&H Yubo, HĐ 1C26TYY#00002301)
 
 File SAP ZMME0032 (22.12.2026) có hai dòng cùng mã vải `F25-LCST-002` trên cùng PO: `MFKNSJSL0520061` màu `S4G ZELIG` và
