@@ -452,6 +452,11 @@ PO nào, nên:
 > nhỏ nhất trước, thừa thì tràn sang PO kế tiếp. Trạng thái `KHỚP (chia nhiều PO)`, ghi rõ chia
 > bao nhiêu cho PO nào, và có sheet **`PHAN BO PO`** để kiểm/sửa.
 >
+> **Từ v11.58:** PO có **đơn giá đúng bằng hóa đơn** lấp trước (rồi mới đến thứ tự số PO); và khi
+> dòng được chọn (nhờ điểm đơn giá) **không đủ chỗ**, các dòng **cùng số Material** ở những PO khác
+> ghi trên chứng từ được mở thêm để chia tiếp → trạng thái `CHIA NHIỀU PO (KHÁC GIÁ)` (vàng), ghi rõ
+> phần dư đi PO nào với đơn giá nào; buyer quyết định tăng SL PO hay chấp nhận lệch giá.
+>
 > **Từ v10.2:** dòng PO nào đã **giao đủ** (`Delivered ≥ Quantity`) thì xếp xuống cuối — chỉ dùng
 > phần dung sai còn lại của nó khi các dòng còn mở không đủ chỗ. Trước đó một dòng 44,8 kg bị
 > cắt thành 5,848 kg (ghi vào PO `J&H0008500` đã giao 354,4/343,095) + 38,952 kg, nay vào thẳng
@@ -1446,6 +1451,30 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   ứng viên trong PO (theo item code trong Supp. Ref / Spec), chọn sẵn theo ô *LE style#* (6 số) hoặc tên file, màu/COO theo token tên file; plan lọc style/màu/COO,
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
+
+## Thay đổi của v11.58 (28.12.2026) — J&H Yubo: PO khớp giá hết chỗ thì chia tiếp sang PO cùng Material; cân nặng / số bao; làm tròn đơn giá SAP
+
+Lô **1C26TYY#00002326** (24.12.2026, PKL `PPS_PKL_SCAVI__JHYUBOVN_24.12.2026.xlsx`, 11 dòng, 534 kg, 30 bao, 100.906.416 đ). Ô PO ghi
+3 mã (`J&H0021200 / J&H0020800 / J&H002070`), cùng số Material có ở cả `J&H0021200` (đơn giá đúng bằng hóa đơn: 174.825, 225.750,
+207.900) lẫn `J&H0020800` (giá cũ 166.500, 215.000, 198.000). Trước v11.58: điểm +1 đơn giá làm chỉ dòng `J&H0021200` được chọn →
+6 dòng **VƯỢT DUNG SAI** (UGW MARINE 100 kg vào PO 72 kg…), thêm **SAI GIÁ TRỊ lệch −3 đ** do SAP ghi đơn giá 173.946 (hóa đơn 173.946,15).
+
+1. **Chia tiếp sang PO cùng Material (Y4 mở rộng).** Khi ô PO ghi nhiều PO, dòng được chọn (một PO, một Material) **không đủ chỗ**
+   và các PO còn lại trên chứng từ có dòng **cùng số Material**, còn chỗ → mở thêm các dòng đó. Thứ tự lấp: PO có **đơn giá đúng bằng
+   hóa đơn** trước, rồi PO cũ → mới như FIFO cũ. Trạng thái mới **`CHIA NHIỀU PO (KHÁC GIÁ)`** (vàng, không tính là khớp): ghi rõ
+   PO khớp giá còn nhận bao nhiêu, phần dư sang PO nào với đơn giá nào, và PO ghi trên chứng từ mà inbound không có (`J&H002070`).
+   Không coi là sai đơn giá (không tô đỏ / không báo "HÓA ĐƠN SAI GIÁ TRỊ") — buyer quyết định: tăng SL PO khớp giá hay chấp nhận
+   lệch giá trên PO kia. Không đủ chỗ cả sau khi chia vẫn là `VƯỢT DUNG SAI`.
+2. **Total Weight / Number of Packages** cho Yubo: vải bán theo kg nên Total Weight = chính cân nặng trên PKL (ghi "cân nặng trên
+   PKL", không phải gross), Unit of Weight KG; Number of Packages = cộng cột `Số lượng (BAG)` (mẫu 12.2026; mẫu cũ không có cột này
+   thì không ghi). Dòng chia nhiều PO thì chia theo tỷ lệ SL, phần lẻ dồn vào dòng cuối. Tổng lô: 534 kg · 30 bao đúng dòng `Tổng cộng`.
+3. **Đơn giá SAP làm tròn.** Đơn giá PO trong dung sai 0,5 đ của đơn giá hóa đơn (173.946 ↔ 173.946,15) → thành tiền tính theo giá
+   hóa đơn; thành tiền dòng cộng từ nhiều cuộn (mỗi cuộn làm tròn đến đồng) được phép lệch 0,5 đ × số cuộn; tổng tiền hóa đơn VND được
+   phép lệch 0,5 đ × số dòng. Hết cảnh báo "lệch −3 đ".
+4. Kết quả: 5 dòng KHỚP (giao thiếu) + 6 dòng `CHIA NHIỀU PO (KHÁC GIÁ)`; file INB 17 dòng điền đủ 534 kg · 30 bao; các bộ Jin Sung,
+   Ecotextile, ITL chạy lại không đổi.
+
+---
 
 ## Thay đổi của v11.57 (22.12.2026) — Jin Sung: ngắt trang trên PACKING DETAILS đảo chỗ mã vải / tên màu (JSPI-26299)
 

@@ -515,6 +515,7 @@ function readYubo(wb) {
     roll: colBy(ws, hr, /ROLL/i), qty: colBy(ws, hr, /C[âa]n n[ặa]ng|\(KG\)/i),
     gw: colBy(ws, hr, /Gross/i), price: colBy(ws, hr, /Đ[ơo]n gi[áa]|Price/i),
     amt: colBy(ws, hr, /AMOUNT/i),
+    bag: colBy(ws, hr, /\(BAG\)|\bBAGS?\b|S[ốo] l[ưu][ợo]ng\s*\(/i),   // "Số lượng (BAG)" — số bao của từng cuộn/lô (mẫu 12.2026)
   };
   /* cột bình luận của người kiểm (tên cột có chữ "comment") — chỉ dùng để nhắc, không lấy số */
   let cCmt = 0;
@@ -567,6 +568,9 @@ function readYubo(wb) {
     }
     it.qty = r3(it.qty + q);
     it.qtyByUnit.KG = it.qty;
+    /* vải bán theo kg: Total Weight = chính cân nặng trên PKL; Number of Packages = cộng cột "Số lượng (BAG)" */
+    it.weightKg = it.qty; it.weightKind = 'cân nặng trên PKL';
+    if (C.bag) { const b = N(ws, r, C.bag); it.pkgs = (it.pkgs || 0) + (isNaN(b) ? 0 : Math.round(b)); }
     const a = N(ws, r, C.amt);
     if (!isNaN(a) && a > 0) it.amount = r3((it.amount || 0) + a);
     else {
@@ -604,7 +608,7 @@ function readYubo(wb) {
     inv: {
       no, invNo: no, invDate, items, currency: 'VND', unitDefault: 'KG',
       surchargeHeader: 0, total, totalVat, totalQty, amountInclSur: false, noInvoiceNo: !no,
-      noSerial: !!no && /^\d{1,8}$/.test(String(no).trim()),
+      noSerial: !!no && /^\d{1,8}$/.test(String(no).trim()), weightUnit: 'KG',
     },
     pkl: { groups, lots, unit: 'KG', level: 'lot' },
   };
@@ -2867,7 +2871,7 @@ function analyzeFab(inv, pkl, rows, opts) {
     /* còn nhiều dòng cùng điểm → thử tách bằng số lượng: chỉ giữ dòng mà SL hóa đơn
        nằm trong khoảng PO cho phép, rồi ưu tiên dòng có Quantity đúng bằng SL hóa đơn */
     let pickedByQty = false;
-    const sameMat = hit.length > 1 && new Set(hit.map((r) => AZ(r.material))).size === 1;
+    let sameMat = hit.length > 1 && new Set(hit.map((r) => AZ(r.material))).size === 1;
     if (hit.length > 1 && !sameMat) {
       const qAny = it.qtyByUnit[unitKey(hit[0].unit)] != null ? it.qtyByUnit[unitKey(hit[0].unit)] : it.qty;
       if (!isNaN(qAny)) {
@@ -2893,6 +2897,20 @@ function analyzeFab(inv, pkl, rows, opts) {
         }
       }
     }
+    /* ô PO ghi NHIỀU PO và cùng Material có ở các PO đó nhưng chỉ dòng của một PO được chọn (đơn giá khớp hóa đơn, +1 điểm)
+       mà dòng ấy KHÔNG đủ chỗ → mở thêm các dòng cùng số Material ở các PO còn lại trên chứng từ để chia tiếp (J&H Yubo
+       1C26TYY#2326: UGW MARINE MFKNFESL0011002 100 kg, J&H0021200 chỉ còn 74,16 → phần dư sang J&H0020800 cùng Material, khác giá) */
+    let poSpill = null;
+    if (hit.length && poWanted.length > 1 && !pickedByQty && new Set(hit.map((r) => poSap(r.poV))).size === 1
+        && new Set(hit.map((r) => AZ(r.material))).size === 1) {
+      const q0 = it.qtyByUnit[unitKey(hit[0].unit)] != null ? it.qtyByUnit[unitKey(hit[0].unit)] : it.qty;
+      const room0 = hit.reduce((a, r) => a + Math.max(0, roomRaw(r)), 0);
+      if (!isNaN(q0) && room0 < q0 - EPS) {
+        const mat0 = AZ(hit[0].material);
+        const more = poRows.filter((r) => !hit.includes(r) && AZ(r.material) === mat0 && unitKey(r.unit) === unitKey(hit[0].unit) && roomRaw(r) > EPS);
+        if (more.length) { poSpill = { from: hit.slice(), to: more.slice(), room0: r3(room0) }; hit = hit.concat(more); sameMat = true; }
+      }
+    }
     /* nhiều dòng cùng điểm, khác Material (các size của cùng mã) mà tổng còn nhận của
        chúng đúng bằng SL chứng từ → chứng từ gộp các size: chia đúng theo PO từng size */
     let splitSize = false;
@@ -2903,7 +2921,7 @@ function analyzeFab(inv, pkl, rows, opts) {
     }
     const alt = pool.filter((r) => !hit.includes(r));
     /* nhiều dòng khác Material mà không tách được → KHÔNG tự điền (tránh ghi bừa theo FIFO) */
-    const ambiguousMat = hit.length > 1 && !sameMat && !splitSize;
+    const ambiguousMat = hit.length > 1 && !sameMat && !poSpill && !splitSize;
 
     /* ---- 3. số lượng theo đúng đơn vị của inbound ---- */
     const units = [...new Set(hit.map((r) => unitKey(r.unit)).filter(Boolean))];
@@ -2960,7 +2978,9 @@ function analyzeFab(inv, pkl, rows, opts) {
           overflow = left;
         }
       } else {
-        const order = hit.slice().sort((x, y) => String(x.poV).localeCompare(String(y.poV)));
+        /* PO có đơn giá đúng bằng hóa đơn lấp trước, rồi mới đến PO cũ → mới (cùng giá thì giữ nguyên FIFO theo số PO) */
+        const pm = (r) => (!isNaN(r.price) && !isNaN(it.price) && Math.abs(r.price - it.price) <= pTol ? 0 : 1);
+        const order = hit.slice().sort((x, y) => pm(x) - pm(y) || String(x.poV).localeCompare(String(y.poV)));
         /* dòng PO đã giao đủ (Delivered ≥ Quantity) coi như đã xong — chỉ dùng phần dung sai
            còn lại của nó khi các dòng còn mở không đủ chỗ                                  */
         const isOpen = (r) => (isNaN(r.deliv) ? 0 : r.deliv) + preC(r) < (isNaN(r.qty) ? 0 : r.qty) - EPS;
@@ -2993,14 +3013,18 @@ function analyzeFab(inv, pkl, rows, opts) {
     const delivered = r3(used.reduce((a, h) => a + (isNaN(h.deliv) ? 0 : h.deliv), 0));
     const overTol = r3(used.reduce((a, h) => a + (isNaN(h.overTol) ? (isNaN(h.qty) ? 0 : h.qty) : h.overTol), 0));
     const hadQty = r3(used.reduce((a, h) => a + (isNaN(h.invQty) ? 0 : h.invQty), 0));
-    const unitPrice = inbPrices.length === 1 ? inbPrices[0] : (isNaN(it.price) ? 0 : it.price);
+    /* đơn giá SAP là giá hóa đơn đã làm tròn (173.946 ↔ 173.946,15) → tính thành tiền theo giá hóa đơn cho khỏi lệch vài đồng theo SL */
+    const unitPrice = inbPrices.length === 1 ? (!isNaN(it.price) && Math.abs(inbPrices[0] - it.price) <= pTol ? it.price : inbPrices[0]) : (isNaN(it.price) ? 0 : it.price);
     /* hàng FOC / dòng không ghi thành tiền: có nhận (tính vào SL) nhưng không tính tiền */
     const unpaid = !isNaN(q) && it.unpaidQty > 0 && it.unpaidQty < q + EPS ? it.unpaidQty : 0;
     const inbAmount = (isNaN(q) ? 0 : q - unpaid) * unitPrice + (inv.amountInclSur ? surSum : 0);
-    const priceBad = used.length > 0 && (inbPrices.length > 1
+    const priceBad = used.length > 0 && !poSpill && (inbPrices.length > 1
       || (!isNaN(it.price) && inbPrices.length === 1 && Math.abs(inbPrices[0] - it.price) > pTol));
+    /* VND: thành tiền từng cuộn/lô trên PKL làm tròn đến đồng (J&H Yubo) → tổng dòng lệch tối đa 0,5 đ mỗi lô */
+    const aTolEff = aTol + (cur === 'VND' && it.lots && it.lots.length > 1 ? 0.5 * it.lots.length : 0);
+    /* dòng chia sang PO khác giá (poSpill) đã có trạng thái riêng — không coi là sai đơn giá */
     const amtBad = alloc.length > 0 && !unitBad && !isNaN(it.amount) && !isNaN(q)
-      && Math.abs(inbAmount - it.amount) > aTol;
+      && Math.abs(inbAmount - it.amount) > aTolEff;
     const unltd = used.some((h) => h.unltd);
     const delivEff = grRow ? r3(delivered - q) : delivered;   // phần đã giao KHÔNG kể lô này
     const preUsedSum = r3(used.reduce((a, h) => a + preC(h), 0));   // phần các hóa đơn trước (cùng inbound) đã lấy
@@ -3081,6 +3105,14 @@ function analyzeFab(inv, pkl, rows, opts) {
     } else if (unitBad) {
       status = 'SAI ĐƠN VỊ';
       note += `Inbound tính bằng ${inbUnit || '(không rõ)'} nhưng hóa đơn chỉ có ${avail.join(' / ') || '(không rõ)'} — không so trực tiếp được.`;
+    } else if (poSpill && !overBad && alloc.some((x) => poSpill.to.includes(x.r))) {
+      status = 'CHIA NHIỀU PO (KHÁC GIÁ)';
+      const f0 = poSpill.from[0], toPos = [...new Set(alloc.filter((x) => poSpill.to.includes(x.r)).map((x) => x.r.poV))];
+      const toPx = [...new Set(alloc.filter((x) => poSpill.to.includes(x.r)).map((x) => x.r.price).filter((v) => !isNaN(v)))];
+      const missing = poWanted.filter((p) => !rows.some((r) => poSame(r.poV, p)));
+      note += `Mã + màu này có ở ${new Set(hit.map((r) => poSap(r.poV))).size} PO với cùng số Material ${f0.material}. PO ${f0.poV} (đơn giá ${f0.price} = hóa đơn) chỉ còn nhận ${poSpill.room0} ${inbUnit} nên phần còn lại chuyển sang PO ${toPos.join(', ')} (đơn giá PO ${toPx.join(' / ')} ≠ hóa đơn ${it.price}): `
+        + alloc.map((x) => `${x.r.poV} ${x.qty}`).join(' + ') + `. Kiểm lại với bộ phận mua: điều chỉnh SL PO ${f0.poV} hoặc chấp nhận lệch giá trên PO kia.`
+        + (missing.length ? ` Chứng từ còn ghi PO ${missing.join(', ')} nhưng file inbound không có PO này.` : '');
     } else if (overBad || priceBad || amtBad) {
       /* VƯỢT DUNG SAI xét TRƯỚC lệch giá trị: SAP chặn import ("Total qty. is over tolerant qty."), còn lệch giá chỉ cần xem lại.
          Trước v11.51 dòng vừa lệch thành tiền vừa vượt dung sai chỉ hiện LỆCH GIÁ TRỊ (HĐ 77FZ12L021SAV Fujian Unitex, PO UNI0001600
@@ -3176,10 +3208,10 @@ function analyzeFab(inv, pkl, rows, opts) {
           const pk = last ? pLeft : Math.round((it.pkgs || 0) * x.qty / tot);
           wLeft = Math.round((wLeft - w) * 100) / 100; pLeft -= pk;
           x.r.setWeight = Math.round(((x.r.setWeight || 0) + w) * 100) / 100;
-          x.r.setPkgs = (x.r.setPkgs || 0) + pk;
+          if (it.pkgs != null) x.r.setPkgs = (x.r.setPkgs || 0) + pk;
           x.r.setWUnit = inv.weightUnit || 'KG';
         });
-        note += ` Đã ghi Total Weight ${it.weightKg} kg (gross) · Number of Packages ${it.pkgs}` + (it.pklGroupNote ? ` — packing list ${it.pklGroupNote}.` : '.');
+        note += ` Đã ghi Total Weight ${it.weightKg} kg (${it.weightKind || 'gross'})` + (it.pkgs != null ? ` · Number of Packages ${it.pkgs}` : '') + (it.pklGroupNote ? ` — packing list ${it.pklGroupNote}.` : '.');
         if (it.pkgZero) note += ` ⚠ Dòng này ra 0 kiện (yds quá nhỏ so với các PO khác cùng màu, hoặc đóng chung kiện với màu khác) — buyer quyết định cách ghi Number of Packages.`;
       }
     }

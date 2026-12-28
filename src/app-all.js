@@ -2430,7 +2430,7 @@ function analyze(inv, pkl, rows, po, pklx) {
   const VAL = {
     inbTotal, itemsTotal, invTotal, invCmpTotal, totalDiff,
     valueBad: valueLines.length > 0,
-    totalBad: cmp.length > 0 && Math.abs(totalDiff) > 0.5,
+    totalBad: cmp.length > 0 && Math.abs(totalDiff) > (String(inv.currency || '').toUpperCase() === 'VND' ? 0.5 * Math.max(1, cmp.length) : 0.5),   // VND: mỗi dòng làm tròn đến đồng
     valueLines, otherLines, pendingLines, cmpCount: cmp.length,
     valueDiff: valueLines.reduce((a, l) => a + amtOf(l), 0),
     otherDiff: otherLines.reduce((a, l) => a + amtOf(l), 0),

@@ -1,4 +1,4 @@
-# Inbound SAP – Đối chiếu hóa đơn (v11.57 — 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
+# Inbound SAP – Đối chiếu hóa đơn (v11.58 — 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
 
 Trang web tĩnh (1 file `index.html`) xử lý **nhiều hóa đơn cùng lúc**: điền số/ngày hóa đơn vào file
 inbound SAP và đối chiếu số lượng – đơn giá – thành tiền giữa **hóa đơn – inbound – packing list – PO SCAF-SCAX**.
@@ -91,7 +91,7 @@ Thả file `.xlsx` chứng từ vải vào cùng chỗ — công cụ tự nhậ
 | Fujian Techwork | `… INVPKL DASxxxxxxxx….xlsx` (sheet `Invoice` + `Packing List`) | M |
 | New Style Vietnam / BLAO | `CHUNG TU - BLAO dd.mm.yyyy.xlsx` (sheet `INV`, `PACKING`, các sheet lô `Y…`) | KG |
 | Quanzhou Hengyu | `x.xxHYUxxxxxxx.xlsx` (sheet `invoice`, `packing list`, `码单`) | YD |
-| J&H Yubo | `PKL SCAVI ….xlsx` (sheet `PKL`/`PKL Bulk`, mỗi dòng một lô) + (tùy chọn) file PDF hóa đơn GTGT | KG |
+| J&H Yubo | `PKL SCAVI ….xlsx` / `PPS_PKL_SCAVI_…xlsx` (sheet `PKL`/`PKL Bulk`, mỗi dòng một lô / một cuộn; cột `Số lượng (BAG)` → Number of Packages, cân nặng → Total Weight, v11.58) + (tùy chọn) file PDF hóa đơn GTGT | KG |
 | Capital Tricot (Thái Lan) | `INVOICE_SCAVI_…_CT-26-xxxT_PO.CAP…pdf` — **PDF**: trang INVOICE + các trang PACKING LIST theo kiện (v11.9) | YD |
 | Carvico S.p.A. (Ý) | `INV_28493.pdf` (FATTURA/INVOICE) + `PKL_851853_-_INV_28493.pdf`… (một PDF cho mỗi packing list) (v11.10) | M |
 | Suzhou Celeb (Trung Quốc) | `INV.xlsx` (sheet `INVOICE`, dòng `surcharge` riêng) + `PKL_1.xlsx`… (sheet `发货码单`, mỗi file một màu/lô) (v11.11) | YD |
@@ -649,6 +649,7 @@ và ghi rõ *CHƯA CÓ INBOUND*.
 | `SAI ĐƠN VỊ` | *(vải)* Hóa đơn không có con số cùng đơn vị với `Base Unit of Measure` của inbound |
 | `CẦN KIỂM TAY` | *(vải)* Nhiều dòng inbound cùng điểm khớp — công cụ không tự điền; các dòng đó vẫn được giữ trong file `INB_…` (có số/ngày HĐ) để điền tay (v11.12) |
 | `KHỚP (chia nhiều PO)` | *(Yubo)* Cùng mã Material có ở nhiều PO — đã chia theo PO cũ trước (FIFO), xem sheet `PHAN BO PO` |
+| `CHIA NHIỀU PO (KHÁC GIÁ)` | *(Yubo, v11.58)* PO có đơn giá đúng bằng hóa đơn hết chỗ → phần dư chia sang PO khác cùng Material nhưng **khác đơn giá** — buyer quyết định tăng SL PO hay chấp nhận lệch giá |
 | nhãn `thiếu ký hiệu HĐ` | *(Yubo)* Ô `HD:` chỉ có số — thả kèm file PDF hóa đơn GTGT là điền đủ ký hiệu + số |
 | nhãn `lệch hóa đơn GTGT` | Tổng tiền hàng trên PKL khác `Cộng tiền hàng` trên hóa đơn PDF — kiểm tra lại |
 | nhãn `lệch tổng SL` | Dòng `Tổng cộng` trên chứng từ khác tổng `Invoice Quantity` đã ghi vào file inbound — kiểm tra lại |
