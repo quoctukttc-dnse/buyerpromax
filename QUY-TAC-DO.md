@@ -1452,6 +1452,29 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.60 (30.12.2026) — lô trước chưa nhập kho (thả kèm file INB cũ), PO bổ sung ngoài chứng từ, PO đã giao vượt số đặt
+
+Lô J&H Yubo **1C26TYY#00002350** (PKL `PKL_SCAVI__Dec_26_Bulk_HD_2350.xlsx`, 8 mã, 6.182,9 kg, 267 cuộn): SAP vẫn chặn 3 dòng dù đã điền
+đúng trần (v11.59). ZMME 30.12 cho thấy `Delivered Qty` của UFT BLEU FRANCE J&H0009400 vẫn 2.842,749 như ngày 22.12, trong khi lô
+1C26TYY#00002301 đã tạo delivery 420,1 kg trên dòng đó → SAP tính cả delivery đã tạo nhưng kho chưa nhập, ZMME thì không. Ba sửa đổi:
+
+1. **File INB lô trước = delivery đã tạo, chưa nhập kho.** File `INB_…xlsx` đã xuất (mọi dòng đều có `Invoice Number`) thả kèm ZMME
+   được nhận là loại mới `inbopen`; số `Invoice Quantity` của nó trừ khỏi chỗ còn nhận của dòng PO + Material tương ứng (`r.open`), ghi
+   chú "Lô trước đã tạo delivery, chưa nhập kho: J&H0009400 420.1 (INB_….xlsx) — đã trừ khỏi chỗ còn nhận". Lô đã nhập kho rồi thì
+   KHÔNG thả (ZMME đã cộng vào Delivered, thả nữa là trừ hai lần). Không có ZMME mà chỉ có file INB cũ → vẫn dùng làm inbound như trước.
+2. **Chia sang PO ngoài chứng từ.** Ô PO ghi nhiều PO mà các PO đó (kể cả cùng Material ở PO khác trên chứng từ) không đủ chỗ → mở
+   thêm dòng **cùng số Material** ở PO có trong inbound nhưng KHÔNG ghi trên chứng từ (PO bổ sung buyer vừa tạo: J&H0022900 cho GH0
+   ARGENT), xếp sau cùng khi chia; trạng thái **`CHIA SANG PO NGOÀI CHỨNG TỪ`** (vàng), ghi rõ các PO trên chứng từ còn nhận bao nhiêu
+   và phần dư đi PO nào. Luật chia (Y4) nay áp dụng cả khi dòng được chọn đã nằm trên nhiều PO.
+3. **PO đã giao ≥ số đặt nhưng dung sai còn đủ chỗ** (S28 AMANDE J&H0009400: giao 1.794,8/1.783,173, tối đa 1.872,33, lô này 71,2) →
+   `KHỚP (trong dung sai)` kèm ⚠ "PO đã giao ≥ số đặt — kiểm với kho xem lô đã nhập chưa"; `ĐÃ NHẬP KHO ĐỦ` chỉ còn khi Delivered đúng
+   bằng lô này hoặc hết cả dung sai (trước đây dòng này bị ghi Invoice Quantity 0).
+4. Kết quả lô 2350 (không thả INB cũ): 7 dòng KHỚP + GH0 `CHIA SANG PO NGOÀI CHỨNG TỪ` 235,267 + 1.183,892 + 38,341; thả kèm INB lô
+   2301: UFT BLEU FRANCE J&H0009400 chỉ còn 102,337, phần dư 1.050,463 sang J&H0009700; K96 NOIR, F9W VERT cũng chia sang J&H0009700.
+   Tổng vẫn 6.182,9 kg. Các bộ hồi quy không đổi.
+
+---
+
 ## Thay đổi của v11.59 (30.12.2026) — trần dung sai tính lại theo % (ZMME ghi cao hơn mức SAP chặn vài gram)
 
 Lô J&H Yubo **1C26TYY#00002350**: ba dòng điền **đúng bằng** `Over Tolerance Qty − Delivered Qty` của ZMME (GH0 ARGENT J&H0009400

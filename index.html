@@ -115,7 +115,7 @@ code{background:var(--brand-soft);padding:1px 5px;border-radius:4px;font-size:12
 </head>
 <body>
 <div class="wrap">
-  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.59 · 30.12.2026 · 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
+  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.60 · 30.12.2026 · 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
   <p class="sub" style="margin-bottom:8px">Công cụ phụ: <a href="order.html"><b>Điền order form supplier từ PO SCAVI</b></a> (Avery Lands' End ID Label · size / care label form) — trang riêng, không ảnh hưởng phần đối chiếu.</p>
   <p class="sub">Kéo cả thư mục (nhiều hóa đơn) vào đây. Công cụ tự nhận diện <b>chủ hàng</b> và loại file — trimming (hóa đơn PDF của ITL, Inkava, Thiên Gia), vải (chứng từ Excel của Techwork, New Style–BLAO, Quanzhou Hengyu, J&amp;H Yubo) và <b>mọi chủ hàng khác</b> bằng bộ đọc chung (Excel/PDF có bảng hàng: Capital, Carvico, Celeb, Cheung Hing, Derun, Stretchline, Pioneer, PT Winner, Hoa Nghiêm, Freetex…) — ghép thành từng bộ rồi đối chiếu. Chưa có inbound thì xuất <b>danh sách PO</b> để tạo trên SAP; chưa có packing list thì chỉ đối chiếu với hóa đơn. PDF dạng ảnh (scan) được OCR ngay trong trình duyệt (cần mạng, kết quả gắn nhãn để kiểm tra kỹ); file .xls và Word .doc (97-2003) được đọc ngay trong trình duyệt; chủ hàng chưa được huấn luyện thì công cụ cảnh báo và đề nghị liên hệ người phụ trách. Mọi xử lý chạy trong trình duyệt.</p>
 
@@ -3133,7 +3133,7 @@ function analyzeFab(inv, pkl, rows, opts) {
   for (const it of inv.items) {
     /* chỗ còn nhận được của một dòng inbound (chưa tính hàng đã nhập kho trước — xem grRow bên dưới) */
     const preC = (r) => (opts.preConsumed && opts.preConsumed.get(r.r)) || 0;   // các hóa đơn trước đã lấy (cùng file inbound, chạy nối tiếp)
-    const roomRaw = (r) => (r.unltd ? Infinity : (isNaN(r.overTol) ? (isNaN(r.qty) ? 0 : r.qty) : r.overTol) - (isNaN(r.deliv) ? 0 : r.deliv) - (consumed.get(r) || 0) - preC(r));
+    const roomRaw = (r) => (r.unltd ? Infinity : (isNaN(r.overTol) ? (isNaN(r.qty) ? 0 : r.qty) : r.overTol) - (isNaN(r.deliv) ? 0 : r.deliv) - (r.open || 0) - (consumed.get(r) || 0) - preC(r));   // r.open: lô trước đã tạo delivery, chưa nhập kho
     /* ---- 1. lọc theo PO (bù 0 cho đủ 7 chữ số) ---- */
     let usedPo = it.po, poNote = it.sizeNote || '';
     const poWanted = (it.poList && it.poList.length) ? it.poList : [usedPo];
@@ -3278,7 +3278,7 @@ function analyzeFab(inv, pkl, rows, opts) {
       const qAny = it.qtyByUnit[unitKey(hit[0].unit)] != null ? it.qtyByUnit[unitKey(hit[0].unit)] : it.qty;
       if (!isNaN(qAny)) {
         const exact = hit.filter((r) => Math.abs((isNaN(r.qty) ? -1 : r.qty) - qAny) <= EPS);
-        const fits = hit.filter((r) => r.unltd || qAny <= (isNaN(r.overTol) ? (isNaN(r.qty) ? 0 : r.qty) : r.overTol) - (isNaN(r.deliv) ? 0 : r.deliv) + EPS);
+        const fits = hit.filter((r) => r.unltd || qAny <= (isNaN(r.overTol) ? (isNaN(r.qty) ? 0 : r.qty) : r.overTol) - (isNaN(r.deliv) ? 0 : r.deliv) - (r.open || 0) + EPS);
         if (exact.length === 1) { hit = exact; pickedByQty = true; }
         else if (fits.length === 1) { hit = fits; pickedByQty = true; }
       }
@@ -3303,14 +3303,21 @@ function analyzeFab(inv, pkl, rows, opts) {
        mà dòng ấy KHÔNG đủ chỗ → mở thêm các dòng cùng số Material ở các PO còn lại trên chứng từ để chia tiếp (J&H Yubo
        1C26TYY#2326: UGW MARINE MFKNFESL0011002 100 kg, J&H0021200 chỉ còn 74,16 → phần dư sang J&H0020800 cùng Material, khác giá) */
     let poSpill = null;
-    if (hit.length && poWanted.length > 1 && !pickedByQty && new Set(hit.map((r) => poSap(r.poV))).size === 1
-        && new Set(hit.map((r) => AZ(r.material))).size === 1) {
+    if (hit.length && rows && poWanted.length > 1 && !pickedByQty && new Set(hit.map((r) => AZ(r.material))).size === 1) {
       const q0 = it.qtyByUnit[unitKey(hit[0].unit)] != null ? it.qtyByUnit[unitKey(hit[0].unit)] : it.qty;
-      const room0 = hit.reduce((a, r) => a + Math.max(0, roomRaw(r)), 0);
+      const roomSum = (arr) => arr.reduce((a, r) => a + Math.max(0, roomRaw(r)), 0);
+      const room0 = roomSum(hit);
       if (!isNaN(q0) && room0 < q0 - EPS) {
-        const mat0 = AZ(hit[0].material);
-        const more = poRows.filter((r) => !hit.includes(r) && AZ(r.material) === mat0 && unitKey(r.unit) === unitKey(hit[0].unit) && roomRaw(r) > EPS);
-        if (more.length) { poSpill = { from: hit.slice(), to: more.slice(), room0: r3(room0) }; hit = hit.concat(more); sameMat = true; }
+        const mat0 = AZ(hit[0].material), u0 = unitKey(hit[0].unit);
+        const same = (r) => !hit.includes(r) && AZ(r.material) === mat0 && unitKey(r.unit) === u0 && roomRaw(r) > EPS;
+        const more = poRows.filter(same);                       // PO khác ghi trên chứng từ, cùng số Material
+        /* vẫn thiếu chỗ → PO KHÔNG ghi trên chứng từ nhưng có trong inbound với cùng số Material (PO bổ sung buyer vừa tạo:
+           J&H0022900 cho GH0 ARGENT lô 1C26TYY#00002350) */
+        const extra = room0 + roomSum(more) < q0 - EPS ? rows.filter((r) => !poRows.includes(r) && same(r)) : [];
+        if (more.length || extra.length) {
+          poSpill = { from: hit.slice(), to: more, extra, room0: r3(room0), roomListed: r3(room0 + roomSum(more)) };
+          hit = hit.concat(more, extra); sameMat = true;
+        }
       }
     }
     /* nhiều dòng cùng điểm, khác Material (các size của cùng mã) mà tổng còn nhận của
@@ -3345,7 +3352,7 @@ function analyzeFab(inv, pkl, rows, opts) {
        nhận không cộng lô này lần nữa. PO đánh dấu Unltd Overdelivery = X → giao vượt không giới hạn, không có mức dung sai. */
     const grRow = (hit.length === 1 && !isNaN(q) && (isNaN(hit[0].deliv) ? 0 : hit[0].deliv) > EPS && Math.abs(hit[0].deliv - q) <= EPS) ? hit[0] : null;
     const roomOf = (r) => (r.unltd ? Infinity : (isNaN(r.overTol) ? (isNaN(r.qty) ? 0 : r.qty) : r.overTol)
-      - ((isNaN(r.deliv) ? 0 : r.deliv) - (r === grRow ? q : 0)) - (consumed.get(r) || 0) - preC(r));
+      - ((isNaN(r.deliv) ? 0 : r.deliv) - (r === grRow ? q : 0)) - (r.open || 0) - (consumed.get(r) || 0) - preC(r));
     const alloc = [];
     let overflow = 0;
     if (hit.length && !unitBad && !isNaN(q) && !ambiguousMat) {
@@ -3382,7 +3389,8 @@ function analyzeFab(inv, pkl, rows, opts) {
       } else {
         /* PO có đơn giá đúng bằng hóa đơn lấp trước, rồi mới đến PO cũ → mới (cùng giá thì giữ nguyên FIFO theo số PO) */
         const pm = (r) => (!isNaN(r.price) && !isNaN(it.price) && Math.abs(r.price - it.price) <= pTol ? 0 : 1);
-        const order = hit.slice().sort((x, y) => pm(x) - pm(y) || String(x.poV).localeCompare(String(y.poV)));
+        const px = (r) => (poSpill && poSpill.extra.includes(r) ? 1 : 0);   // PO không ghi trên chứng từ xếp sau cùng
+        const order = hit.slice().sort((x, y) => px(x) - px(y) || pm(x) - pm(y) || String(x.poV).localeCompare(String(y.poV)));
         /* dòng PO đã giao đủ (Delivered ≥ Quantity) coi như đã xong — chỉ dùng phần dung sai
            còn lại của nó khi các dòng còn mở không đủ chỗ                                  */
         const isOpen = (r) => (isNaN(r.deliv) ? 0 : r.deliv) + preC(r) < (isNaN(r.qty) ? 0 : r.qty) - EPS;
@@ -3430,10 +3438,12 @@ function analyzeFab(inv, pkl, rows, opts) {
     const unltd = used.some((h) => h.unltd);
     const delivEff = grRow ? r3(delivered - q) : delivered;   // phần đã giao KHÔNG kể lô này
     const preUsedSum = r3(used.reduce((a, h) => a + preC(h), 0));   // phần các hóa đơn trước (cùng inbound) đã lấy
-    const room = unltd ? Infinity : r3(overTol - delivEff - preUsedSum);
+    const openSum = r3(used.reduce((a, h) => a + (h.open || 0), 0));   // lô trước đã tạo delivery, chưa nhập kho (file INB thả kèm)
+    const room = unltd ? Infinity : r3(overTol - delivEff - preUsedSum - openSum);
     /* trần đã tính lại thấp hơn ZMME (xem readInbound) → ghi rõ để buyer không điền đúng bằng số ZMME */
     const tolAdj = used.filter((h) => h.overTolDoc != null);
-    const tolNote = tolAdj.length ? ` Mức tối đa tính lại theo % dung sai (${tolAdj.map((h) => `${h.poV}: ZMME ghi ${h.overTolDoc}, ${Math.round(h.tolPct * 1000) / 10} % của ${h.qty} = ${h.overTol}`).join('; ')}) — điền đúng bằng số ZMME sẽ bị SAP báo vượt.` : '';
+    const tolNote = (tolAdj.length ? ` Mức tối đa tính lại theo % dung sai (${tolAdj.map((h) => `${h.poV}: ZMME ghi ${h.overTolDoc}, ${Math.round(h.tolPct * 1000) / 10} % của ${h.qty} = ${h.overTol}`).join('; ')}) — điền đúng bằng số ZMME sẽ bị SAP báo vượt.` : '')
+      + (openSum > EPS ? ` Lô trước đã tạo delivery, chưa nhập kho: ${used.filter((h) => h.open).map((h) => `${h.poV} ${h.open} (${h.openSrc})`).join('; ')} — đã trừ khỏi chỗ còn nhận.` : '');
     const overBad = overflow > EPS;
     /* Delivered Qty đã đúng bằng SL hóa đơn → hàng đã nhập kho trước khi đối chiếu hóa đơn (chỉ ghi chú) */
     const grDone = used.length === 1 && !isNaN(q) && delivered > EPS && Math.abs(delivered - q) <= EPS;
@@ -3510,7 +3520,14 @@ function analyzeFab(inv, pkl, rows, opts) {
     } else if (unitBad) {
       status = 'SAI ĐƠN VỊ';
       note += `Inbound tính bằng ${inbUnit || '(không rõ)'} nhưng hóa đơn chỉ có ${avail.join(' / ') || '(không rõ)'} — không so trực tiếp được.`;
-    } else if (poSpill && !overBad && alloc.some((x) => poSpill.to.includes(x.r))) {
+    } else if (poSpill && !overBad && alloc.some((x) => poSpill.extra.includes(x.r))) {
+      status = 'CHIA SANG PO NGOÀI CHỨNG TỪ';
+      const ex = alloc.filter((x) => poSpill.extra.includes(x.r));
+      const missing = poWanted.filter((p) => !rows.some((r) => poSame(r.poV, p)));
+      note += `Các PO ghi trên chứng từ (${poWanted.join(', ')}) chỉ còn nhận ${poSpill.roomListed} ${inbUnit} cho mã + màu này (cùng số Material ${hit[0].material}); phần còn lại chuyển sang PO ${[...new Set(ex.map((x) => x.r.poV))].join(', ')} KHÔNG ghi trên chứng từ nhưng có trong inbound với cùng Material (đơn giá PO ${[...new Set(ex.map((x) => x.r.price).filter((v) => !isNaN(v)))].join(' / ')}): `
+        + alloc.map((x) => `${x.r.poV} ${x.qty}`).join(' + ') + `. Kiểm lại với bộ phận mua trước khi import.`
+        + (missing.length ? ` Chứng từ còn ghi PO ${missing.join(', ')} nhưng file inbound không có PO này.` : '') + tolNote;
+    } else if (poSpill && !overBad && alloc.some((x) => poSpill.to.includes(x.r) && !isNaN(x.r.price) && !isNaN(it.price) && Math.abs(x.r.price - it.price) > pTol)) {
       status = 'CHIA NHIỀU PO (KHÁC GIÁ)';
       const f0 = poSpill.from[0], toPos = [...new Set(alloc.filter((x) => poSpill.to.includes(x.r)).map((x) => x.r.poV))];
       const toPx = [...new Set(alloc.filter((x) => poSpill.to.includes(x.r)).map((x) => x.r.price).filter((v) => !isNaN(v)))];
@@ -3526,7 +3543,7 @@ function analyzeFab(inv, pkl, rows, opts) {
         + (amtBad ? `Thành tiền hóa đơn ${it.amount} ≠ tính theo PO ${Math.round(inbAmount * 1000) / 1000} (lệch ${Math.round((inbAmount - it.amount) * 1000) / 1000}). ` : '');
       if (overBad) {
         status = 'VƯỢT DUNG SAI';
-        note += `SL hóa đơn ${q} ${inbUnit} vượt mức cho phép của PO (PO ${qtyPo}, tối đa ${overTol}, đã giao ${delivEff}${preUsedSum ? `, hóa đơn trước đã lấy ${preUsedSum}` : ''} → còn ${room}) — thừa ${overflow}, SAP sẽ báo lỗi khi import.`
+        note += `SL hóa đơn ${q} ${inbUnit} vượt mức cho phép của PO (PO ${qtyPo}, tối đa ${overTol}, đã giao ${delivEff}${preUsedSum ? `, hóa đơn trước đã lấy ${preUsedSum}` : ''}${openSum > EPS ? `, đang chờ nhập kho ${openSum}` : ''} → còn ${room}) — thừa ${overflow}, SAP sẽ báo lỗi khi import.`
           + (valNote ? ' Ngoài ra: ' + valNote + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.' : '') + tolNote;
       } else {
         status = 'LỆCH GIÁ TRỊ';
@@ -3566,8 +3583,12 @@ function analyzeFab(inv, pkl, rows, opts) {
     /* PO đã nhận ĐỦ (Delivered ≥ Quantity, Remain ≤ 0 ở mọi dòng đã ghép) mà hóa đơn vẫn ghi mã này (Inkava HĐ 819, 01.12.2026:
        PO 4500022228 Quantity 4, Delivered 4, Invoice Quantity 0) → không báo KHỚP nữa: SAP không còn chỗ nhận, lô này đã nhập kho
        theo lần trước (hoặc hóa đơn trùng). Ghi Invoice Quantity = 0 (giữ số/ngày HĐ) để file import không bị từ chối, trạng thái riêng để buyer xem lại. */
-    const fullyIn = alloc.length > 0 && !unltd && !splitSize && !isNaN(q) && q > EPS
+    const overQty = alloc.length > 0 && !unltd && !splitSize && !isNaN(q) && q > EPS
       && used.every((h) => !isNaN(h.qty) && h.qty > EPS && (isNaN(h.deliv) ? 0 : h.deliv) + preC(h) >= h.qty - EPS);
+    /* v11.60: PO đã giao ≥ Quantity nhưng phần dung sai vẫn còn đủ chỗ (S28 AMANDE J&H0009400: giao 1.794,8/1.783,173, tối đa 1.872,33,
+       lô này 71,2) → vẫn nhận trong dung sai, chỉ nhắc kiểm; "đã nhập kho đủ" khi Delivered đúng bằng lô này hoặc hết cả dung sai */
+    const fullyIn = overQty && (grRow || room < q - EPS);
+    if (overQty && !fullyIn && status.indexOf('KHỚP') === 0) note += ` ⚠ PO đã giao ${delivered} ≥ số đặt ${qtyPo} — lô này nằm trong phần dung sai còn lại; kiểm với kho xem lô đã nhập chưa.`;
     if (fullyIn && status.indexOf('KHỚP') === 0) {
       status = 'ĐÃ NHẬP KHO ĐỦ';
       alloc.forEach((x) => { consumed.set(x.r, r3((consumed.get(x.r) || 0) - x.qty)); x.qty = 0; });
@@ -5638,7 +5659,7 @@ function inkavaInfo(l, moIdx) {
   return { team, mo: m.mo, moNote: m.note, poQty: has ? poQty : null, diff, pct, check: has ? (pct <= INKAVA_TOL + 1e-12 ? 'OK' : '') : '' };
 }
 const fmtPct = (p) => (p == null || isNaN(p)) ? '' : (p > 0 ? '+' : '') + (p * 100).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + '%';
-const KIND_NAME = { inb: 'File inbound', inv: 'Hóa đơn', pkl: 'Packing list', po: 'PO SCAF-SCAX', fab: 'Chứng từ vải (HĐ+PKL)', pklx: 'Packing list Excel (theo PO)' , mo: 'Báo cáo MO (ZMME0018)' };
+const KIND_NAME = { inb: 'File inbound', inv: 'Hóa đơn', pkl: 'Packing list', po: 'PO SCAF-SCAX', fab: 'Chứng từ vải (HĐ+PKL)', pklx: 'Packing list Excel (theo PO)' , mo: 'Báo cáo MO (ZMME0018)', inbopen: 'File INB lô trước đã tạo delivery, chưa nhập kho (trừ chỗ còn nhận)' };
 const CACHE = new WeakMap();
 const STATE = { po: null, items: [], groups: [], busy: false };
 let RESULT = null;
@@ -6019,6 +6040,20 @@ async function classify(file) {
         if (v && !partnerByPo[v]) partnerByPo[v] = t.toUpperCase();
       }
       out = { kind, score: sInb, buf, pos: [...pos], partners: [...partners], partnerByPo, mo: moIdx };   // không giữ workbook để đỡ tốn bộ nhớ
+      /* file INB_… đã xuất (mọi dòng đều có Invoice Number) = lô đã tạo inbound delivery trên SAP nhưng kho chưa nhập (Delivered Qty
+         của ZMME chưa cộng) → SAP vẫn tính phần này khi kiểm dung sai ("Total qty. is over tolerant qty.", J&H Yubo 1C26TYY#00002350:
+         lô 2301 đã tạo 420,1 kg UFT BLEU FRANCE trên J&H0009400, ZMME 30.12 vẫn Delivered 2.842,749). Thả kèm để trừ chỗ còn nhận. */
+      if (H.invNo && H.invQty && ws.rowCount > 1) {
+        const open = new Map(); const invNos = new Set(); let n = 0, withNo = 0;
+        for (let r = 2; r <= ws.rowCount; r++) {
+          const po = ws.getCell(r, H.po).text.trim().toUpperCase(); if (!po) continue; n++;
+          const no = ws.getCell(r, H.invNo).text.trim(); if (!no) continue; withNo++; invNos.add(no);
+          const q = num(ws.getCell(r, H.invQty).value); if (isNaN(q) || q <= 0) continue;
+          const k = po + '|' + (H.material ? ws.getCell(r, H.material).text.trim().toUpperCase() : '');
+          open.set(k, (open.get(k) || 0) + q);
+        }
+        if (n && withNo === n && open.size) { out.kind = 'inbopen'; out.open = { map: open, invNos: [...invNos], rows: n }; }
+      }
     } else if (kind === 'po') {
       out = { kind, score: sPo, buf, wb };
     } else {
@@ -6254,6 +6289,7 @@ async function acceptFilesNow(list) {
     }
     if (c.kind === 'po') { STATE.po = f; continue; }
     if (c.kind === 'mo') notices.push(`${f.name}: báo cáo MO (ZMME0018) — ${c.mo.count} dòng, ${Object.keys(c.mo.byPo).length} PO — dùng điền cột MO cho hóa đơn Inkava`);
+    if (c.kind === 'inbopen') notices.push(`${f.name}: file INB đã xuất của lô ${c.open.invNos.join(', ')} (${c.open.rows} dòng) — coi là delivery đã tạo, chưa nhập kho: trừ khỏi chỗ còn nhận của các dòng PO tương ứng (nếu lô này đã nhập kho rồi thì bỏ file ra, kẻo trừ hai lần)`);
     const key = f.name + '|' + dirOf(f) + '|' + f.size;
     if (STATE.items.some((x) => x.key === key)) continue;
     STATE.items.push({ file: f, kind: c.kind, dir: dirOf(f), key });
@@ -6298,6 +6334,7 @@ async function buildGroups() {
   const fabs = STATE.items.filter((x) => x.kind === 'fab');
   const pkls = STATE.items.filter((x) => x.kind === 'pkl');
   const pxs = STATE.items.filter((x) => x.kind === 'pklx');
+  if (!STATE.items.some((x) => x.kind === 'inb')) STATE.items.filter((x) => x.kind === 'inbopen').forEach((x) => { x.kind = 'inb'; });   // không có ZMME → file INB cũ vẫn dùng làm inbound như trước
   const inbs = STATE.items.filter((x) => x.kind === 'inb');
   const poIdx = STATE.po ? readPoWb((await classify(STATE.po)).wb) : null;
 
@@ -7351,6 +7388,18 @@ async function run() {
     /* nhiều hóa đơn dùng chung một file inbound → chạy theo thứ tự ngày rồi số HĐ; phần một hóa đơn đã lấy của dòng PO nào được
        chuyển cho hóa đơn sau (preConsumed, khóa theo số dòng template) để FIFO tiếp tục đúng, không cộng đôi vào cùng dòng */
     const consumedByInb = new Map();
+    /* lô trước đã tạo delivery (file INB_… thả kèm) → trừ chỗ còn nhận theo PO + Material */
+    const openMap = new Map();
+    for (const x of STATE.items.filter((y) => y.kind === 'inbopen')) {
+      const c = await classify(x.file);
+      if (!c.open) continue;
+      for (const [k, v] of c.open.map) { const o = openMap.get(k) || { qty: 0, src: [] }; o.qty += v; if (!o.src.includes(x.file.name)) o.src.push(x.file.name); openMap.set(k, o); }
+    }
+    const applyOpen = (rr) => {
+      if (!rr || !openMap.size) return rr;
+      rr.forEach((r) => { const o = openMap.get(String(r.poV).trim().toUpperCase() + '|' + String(r.material || '').trim().toUpperCase()); if (o) { r.open = Math.round(o.qty * 1000) / 1000; r.openSrc = o.src.join(', '); } });
+      return rr;
+    };
     const dKey = (g) => { const m = String(g.inv.inv.invDate || '').match(/^(\d{2})\.(\d{2})\.(\d{4})$/); return (m ? m[3] + m[2] + m[1] : '99999999') + '|' + String(g.inv.inv.invNo || ''); };
     const ordered = groups.slice().sort((a, b) => (a.inb && b.inb && a.inb.file === b.inb.file) ? dKey(a).localeCompare(dKey(b)) : 0);
 
@@ -7375,7 +7424,7 @@ async function run() {
         wsSap = wbSap.worksheets[0];
         H = headerIndex(wsSap);
         if (!H.po || !H.desc || !H.invNo || !H.invDate) { log('  File inbound thiếu cột bắt buộc — bỏ qua.', 'err'); rows = null; }
-        else rows = readInbRows(wsSap, H);
+        else rows = applyOpen(readInbRows(wsSap, H));
       }
       const { lines, VAL } = doAnalyze(rows);
       /* Inkava: TEAM · MO · % lệch (thêm cột, không đổi cách đối chiếu) */
@@ -7413,7 +7462,7 @@ async function run() {
           const wbR = new ExcelJS.Workbook();
           await wbR.xlsx.load(cInb.buf.slice(0));
           const wsR = wbR.worksheets[0];
-          const rows2 = readInbRows(wsR, H);
+          const rows2 = applyOpen(readInbRows(wsR, H));
           const a2 = doAnalyze(rows2);
           buildDetailSheet(wbR, wsR, H, rows2, a2.lines, inv, a2.VAL, g);
           await addDownload(wbR, `BAOCAO_${stamp}.xlsx`, `Báo cáo chi tiết – ${inv.invNo}`, 'alt');

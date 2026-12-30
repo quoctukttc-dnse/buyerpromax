@@ -889,7 +889,7 @@ function inkavaInfo(l, moIdx) {
   return { team, mo: m.mo, moNote: m.note, poQty: has ? poQty : null, diff, pct, check: has ? (pct <= INKAVA_TOL + 1e-12 ? 'OK' : '') : '' };
 }
 const fmtPct = (p) => (p == null || isNaN(p)) ? '' : (p > 0 ? '+' : '') + (p * 100).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + '%';
-const KIND_NAME = { inb: 'File inbound', inv: 'Hóa đơn', pkl: 'Packing list', po: 'PO SCAF-SCAX', fab: 'Chứng từ vải (HĐ+PKL)', pklx: 'Packing list Excel (theo PO)' , mo: 'Báo cáo MO (ZMME0018)' };
+const KIND_NAME = { inb: 'File inbound', inv: 'Hóa đơn', pkl: 'Packing list', po: 'PO SCAF-SCAX', fab: 'Chứng từ vải (HĐ+PKL)', pklx: 'Packing list Excel (theo PO)' , mo: 'Báo cáo MO (ZMME0018)', inbopen: 'File INB lô trước đã tạo delivery, chưa nhập kho (trừ chỗ còn nhận)' };
 const CACHE = new WeakMap();
 const STATE = { po: null, items: [], groups: [], busy: false };
 let RESULT = null;
@@ -1270,6 +1270,20 @@ async function classify(file) {
         if (v && !partnerByPo[v]) partnerByPo[v] = t.toUpperCase();
       }
       out = { kind, score: sInb, buf, pos: [...pos], partners: [...partners], partnerByPo, mo: moIdx };   // không giữ workbook để đỡ tốn bộ nhớ
+      /* file INB_… đã xuất (mọi dòng đều có Invoice Number) = lô đã tạo inbound delivery trên SAP nhưng kho chưa nhập (Delivered Qty
+         của ZMME chưa cộng) → SAP vẫn tính phần này khi kiểm dung sai ("Total qty. is over tolerant qty.", J&H Yubo 1C26TYY#00002350:
+         lô 2301 đã tạo 420,1 kg UFT BLEU FRANCE trên J&H0009400, ZMME 30.12 vẫn Delivered 2.842,749). Thả kèm để trừ chỗ còn nhận. */
+      if (H.invNo && H.invQty && ws.rowCount > 1) {
+        const open = new Map(); const invNos = new Set(); let n = 0, withNo = 0;
+        for (let r = 2; r <= ws.rowCount; r++) {
+          const po = ws.getCell(r, H.po).text.trim().toUpperCase(); if (!po) continue; n++;
+          const no = ws.getCell(r, H.invNo).text.trim(); if (!no) continue; withNo++; invNos.add(no);
+          const q = num(ws.getCell(r, H.invQty).value); if (isNaN(q) || q <= 0) continue;
+          const k = po + '|' + (H.material ? ws.getCell(r, H.material).text.trim().toUpperCase() : '');
+          open.set(k, (open.get(k) || 0) + q);
+        }
+        if (n && withNo === n && open.size) { out.kind = 'inbopen'; out.open = { map: open, invNos: [...invNos], rows: n }; }
+      }
     } else if (kind === 'po') {
       out = { kind, score: sPo, buf, wb };
     } else {
@@ -1505,6 +1519,7 @@ async function acceptFilesNow(list) {
     }
     if (c.kind === 'po') { STATE.po = f; continue; }
     if (c.kind === 'mo') notices.push(`${f.name}: báo cáo MO (ZMME0018) — ${c.mo.count} dòng, ${Object.keys(c.mo.byPo).length} PO — dùng điền cột MO cho hóa đơn Inkava`);
+    if (c.kind === 'inbopen') notices.push(`${f.name}: file INB đã xuất của lô ${c.open.invNos.join(', ')} (${c.open.rows} dòng) — coi là delivery đã tạo, chưa nhập kho: trừ khỏi chỗ còn nhận của các dòng PO tương ứng (nếu lô này đã nhập kho rồi thì bỏ file ra, kẻo trừ hai lần)`);
     const key = f.name + '|' + dirOf(f) + '|' + f.size;
     if (STATE.items.some((x) => x.key === key)) continue;
     STATE.items.push({ file: f, kind: c.kind, dir: dirOf(f), key });
@@ -1549,6 +1564,7 @@ async function buildGroups() {
   const fabs = STATE.items.filter((x) => x.kind === 'fab');
   const pkls = STATE.items.filter((x) => x.kind === 'pkl');
   const pxs = STATE.items.filter((x) => x.kind === 'pklx');
+  if (!STATE.items.some((x) => x.kind === 'inb')) STATE.items.filter((x) => x.kind === 'inbopen').forEach((x) => { x.kind = 'inb'; });   // không có ZMME → file INB cũ vẫn dùng làm inbound như trước
   const inbs = STATE.items.filter((x) => x.kind === 'inb');
   const poIdx = STATE.po ? readPoWb((await classify(STATE.po)).wb) : null;
 
@@ -2602,6 +2618,18 @@ async function run() {
     /* nhiều hóa đơn dùng chung một file inbound → chạy theo thứ tự ngày rồi số HĐ; phần một hóa đơn đã lấy của dòng PO nào được
        chuyển cho hóa đơn sau (preConsumed, khóa theo số dòng template) để FIFO tiếp tục đúng, không cộng đôi vào cùng dòng */
     const consumedByInb = new Map();
+    /* lô trước đã tạo delivery (file INB_… thả kèm) → trừ chỗ còn nhận theo PO + Material */
+    const openMap = new Map();
+    for (const x of STATE.items.filter((y) => y.kind === 'inbopen')) {
+      const c = await classify(x.file);
+      if (!c.open) continue;
+      for (const [k, v] of c.open.map) { const o = openMap.get(k) || { qty: 0, src: [] }; o.qty += v; if (!o.src.includes(x.file.name)) o.src.push(x.file.name); openMap.set(k, o); }
+    }
+    const applyOpen = (rr) => {
+      if (!rr || !openMap.size) return rr;
+      rr.forEach((r) => { const o = openMap.get(String(r.poV).trim().toUpperCase() + '|' + String(r.material || '').trim().toUpperCase()); if (o) { r.open = Math.round(o.qty * 1000) / 1000; r.openSrc = o.src.join(', '); } });
+      return rr;
+    };
     const dKey = (g) => { const m = String(g.inv.inv.invDate || '').match(/^(\d{2})\.(\d{2})\.(\d{4})$/); return (m ? m[3] + m[2] + m[1] : '99999999') + '|' + String(g.inv.inv.invNo || ''); };
     const ordered = groups.slice().sort((a, b) => (a.inb && b.inb && a.inb.file === b.inb.file) ? dKey(a).localeCompare(dKey(b)) : 0);
 
@@ -2626,7 +2654,7 @@ async function run() {
         wsSap = wbSap.worksheets[0];
         H = headerIndex(wsSap);
         if (!H.po || !H.desc || !H.invNo || !H.invDate) { log('  File inbound thiếu cột bắt buộc — bỏ qua.', 'err'); rows = null; }
-        else rows = readInbRows(wsSap, H);
+        else rows = applyOpen(readInbRows(wsSap, H));
       }
       const { lines, VAL } = doAnalyze(rows);
       /* Inkava: TEAM · MO · % lệch (thêm cột, không đổi cách đối chiếu) */
@@ -2664,7 +2692,7 @@ async function run() {
           const wbR = new ExcelJS.Workbook();
           await wbR.xlsx.load(cInb.buf.slice(0));
           const wsR = wbR.worksheets[0];
-          const rows2 = readInbRows(wsR, H);
+          const rows2 = applyOpen(readInbRows(wsR, H));
           const a2 = doAnalyze(rows2);
           buildDetailSheet(wbR, wsR, H, rows2, a2.lines, inv, a2.VAL, g);
           await addDownload(wbR, `BAOCAO_${stamp}.xlsx`, `Báo cáo chi tiết – ${inv.invNo}`, 'alt');

@@ -2731,7 +2731,7 @@ function analyzeFab(inv, pkl, rows, opts) {
   for (const it of inv.items) {
     /* chỗ còn nhận được của một dòng inbound (chưa tính hàng đã nhập kho trước — xem grRow bên dưới) */
     const preC = (r) => (opts.preConsumed && opts.preConsumed.get(r.r)) || 0;   // các hóa đơn trước đã lấy (cùng file inbound, chạy nối tiếp)
-    const roomRaw = (r) => (r.unltd ? Infinity : (isNaN(r.overTol) ? (isNaN(r.qty) ? 0 : r.qty) : r.overTol) - (isNaN(r.deliv) ? 0 : r.deliv) - (consumed.get(r) || 0) - preC(r));
+    const roomRaw = (r) => (r.unltd ? Infinity : (isNaN(r.overTol) ? (isNaN(r.qty) ? 0 : r.qty) : r.overTol) - (isNaN(r.deliv) ? 0 : r.deliv) - (r.open || 0) - (consumed.get(r) || 0) - preC(r));   // r.open: lô trước đã tạo delivery, chưa nhập kho
     /* ---- 1. lọc theo PO (bù 0 cho đủ 7 chữ số) ---- */
     let usedPo = it.po, poNote = it.sizeNote || '';
     const poWanted = (it.poList && it.poList.length) ? it.poList : [usedPo];
@@ -2876,7 +2876,7 @@ function analyzeFab(inv, pkl, rows, opts) {
       const qAny = it.qtyByUnit[unitKey(hit[0].unit)] != null ? it.qtyByUnit[unitKey(hit[0].unit)] : it.qty;
       if (!isNaN(qAny)) {
         const exact = hit.filter((r) => Math.abs((isNaN(r.qty) ? -1 : r.qty) - qAny) <= EPS);
-        const fits = hit.filter((r) => r.unltd || qAny <= (isNaN(r.overTol) ? (isNaN(r.qty) ? 0 : r.qty) : r.overTol) - (isNaN(r.deliv) ? 0 : r.deliv) + EPS);
+        const fits = hit.filter((r) => r.unltd || qAny <= (isNaN(r.overTol) ? (isNaN(r.qty) ? 0 : r.qty) : r.overTol) - (isNaN(r.deliv) ? 0 : r.deliv) - (r.open || 0) + EPS);
         if (exact.length === 1) { hit = exact; pickedByQty = true; }
         else if (fits.length === 1) { hit = fits; pickedByQty = true; }
       }
@@ -2901,14 +2901,21 @@ function analyzeFab(inv, pkl, rows, opts) {
        mà dòng ấy KHÔNG đủ chỗ → mở thêm các dòng cùng số Material ở các PO còn lại trên chứng từ để chia tiếp (J&H Yubo
        1C26TYY#2326: UGW MARINE MFKNFESL0011002 100 kg, J&H0021200 chỉ còn 74,16 → phần dư sang J&H0020800 cùng Material, khác giá) */
     let poSpill = null;
-    if (hit.length && poWanted.length > 1 && !pickedByQty && new Set(hit.map((r) => poSap(r.poV))).size === 1
-        && new Set(hit.map((r) => AZ(r.material))).size === 1) {
+    if (hit.length && rows && poWanted.length > 1 && !pickedByQty && new Set(hit.map((r) => AZ(r.material))).size === 1) {
       const q0 = it.qtyByUnit[unitKey(hit[0].unit)] != null ? it.qtyByUnit[unitKey(hit[0].unit)] : it.qty;
-      const room0 = hit.reduce((a, r) => a + Math.max(0, roomRaw(r)), 0);
+      const roomSum = (arr) => arr.reduce((a, r) => a + Math.max(0, roomRaw(r)), 0);
+      const room0 = roomSum(hit);
       if (!isNaN(q0) && room0 < q0 - EPS) {
-        const mat0 = AZ(hit[0].material);
-        const more = poRows.filter((r) => !hit.includes(r) && AZ(r.material) === mat0 && unitKey(r.unit) === unitKey(hit[0].unit) && roomRaw(r) > EPS);
-        if (more.length) { poSpill = { from: hit.slice(), to: more.slice(), room0: r3(room0) }; hit = hit.concat(more); sameMat = true; }
+        const mat0 = AZ(hit[0].material), u0 = unitKey(hit[0].unit);
+        const same = (r) => !hit.includes(r) && AZ(r.material) === mat0 && unitKey(r.unit) === u0 && roomRaw(r) > EPS;
+        const more = poRows.filter(same);                       // PO khác ghi trên chứng từ, cùng số Material
+        /* vẫn thiếu chỗ → PO KHÔNG ghi trên chứng từ nhưng có trong inbound với cùng số Material (PO bổ sung buyer vừa tạo:
+           J&H0022900 cho GH0 ARGENT lô 1C26TYY#00002350) */
+        const extra = room0 + roomSum(more) < q0 - EPS ? rows.filter((r) => !poRows.includes(r) && same(r)) : [];
+        if (more.length || extra.length) {
+          poSpill = { from: hit.slice(), to: more, extra, room0: r3(room0), roomListed: r3(room0 + roomSum(more)) };
+          hit = hit.concat(more, extra); sameMat = true;
+        }
       }
     }
     /* nhiều dòng cùng điểm, khác Material (các size của cùng mã) mà tổng còn nhận của
@@ -2943,7 +2950,7 @@ function analyzeFab(inv, pkl, rows, opts) {
        nhận không cộng lô này lần nữa. PO đánh dấu Unltd Overdelivery = X → giao vượt không giới hạn, không có mức dung sai. */
     const grRow = (hit.length === 1 && !isNaN(q) && (isNaN(hit[0].deliv) ? 0 : hit[0].deliv) > EPS && Math.abs(hit[0].deliv - q) <= EPS) ? hit[0] : null;
     const roomOf = (r) => (r.unltd ? Infinity : (isNaN(r.overTol) ? (isNaN(r.qty) ? 0 : r.qty) : r.overTol)
-      - ((isNaN(r.deliv) ? 0 : r.deliv) - (r === grRow ? q : 0)) - (consumed.get(r) || 0) - preC(r));
+      - ((isNaN(r.deliv) ? 0 : r.deliv) - (r === grRow ? q : 0)) - (r.open || 0) - (consumed.get(r) || 0) - preC(r));
     const alloc = [];
     let overflow = 0;
     if (hit.length && !unitBad && !isNaN(q) && !ambiguousMat) {
@@ -2980,7 +2987,8 @@ function analyzeFab(inv, pkl, rows, opts) {
       } else {
         /* PO có đơn giá đúng bằng hóa đơn lấp trước, rồi mới đến PO cũ → mới (cùng giá thì giữ nguyên FIFO theo số PO) */
         const pm = (r) => (!isNaN(r.price) && !isNaN(it.price) && Math.abs(r.price - it.price) <= pTol ? 0 : 1);
-        const order = hit.slice().sort((x, y) => pm(x) - pm(y) || String(x.poV).localeCompare(String(y.poV)));
+        const px = (r) => (poSpill && poSpill.extra.includes(r) ? 1 : 0);   // PO không ghi trên chứng từ xếp sau cùng
+        const order = hit.slice().sort((x, y) => px(x) - px(y) || pm(x) - pm(y) || String(x.poV).localeCompare(String(y.poV)));
         /* dòng PO đã giao đủ (Delivered ≥ Quantity) coi như đã xong — chỉ dùng phần dung sai
            còn lại của nó khi các dòng còn mở không đủ chỗ                                  */
         const isOpen = (r) => (isNaN(r.deliv) ? 0 : r.deliv) + preC(r) < (isNaN(r.qty) ? 0 : r.qty) - EPS;
@@ -3028,10 +3036,12 @@ function analyzeFab(inv, pkl, rows, opts) {
     const unltd = used.some((h) => h.unltd);
     const delivEff = grRow ? r3(delivered - q) : delivered;   // phần đã giao KHÔNG kể lô này
     const preUsedSum = r3(used.reduce((a, h) => a + preC(h), 0));   // phần các hóa đơn trước (cùng inbound) đã lấy
-    const room = unltd ? Infinity : r3(overTol - delivEff - preUsedSum);
+    const openSum = r3(used.reduce((a, h) => a + (h.open || 0), 0));   // lô trước đã tạo delivery, chưa nhập kho (file INB thả kèm)
+    const room = unltd ? Infinity : r3(overTol - delivEff - preUsedSum - openSum);
     /* trần đã tính lại thấp hơn ZMME (xem readInbound) → ghi rõ để buyer không điền đúng bằng số ZMME */
     const tolAdj = used.filter((h) => h.overTolDoc != null);
-    const tolNote = tolAdj.length ? ` Mức tối đa tính lại theo % dung sai (${tolAdj.map((h) => `${h.poV}: ZMME ghi ${h.overTolDoc}, ${Math.round(h.tolPct * 1000) / 10} % của ${h.qty} = ${h.overTol}`).join('; ')}) — điền đúng bằng số ZMME sẽ bị SAP báo vượt.` : '';
+    const tolNote = (tolAdj.length ? ` Mức tối đa tính lại theo % dung sai (${tolAdj.map((h) => `${h.poV}: ZMME ghi ${h.overTolDoc}, ${Math.round(h.tolPct * 1000) / 10} % của ${h.qty} = ${h.overTol}`).join('; ')}) — điền đúng bằng số ZMME sẽ bị SAP báo vượt.` : '')
+      + (openSum > EPS ? ` Lô trước đã tạo delivery, chưa nhập kho: ${used.filter((h) => h.open).map((h) => `${h.poV} ${h.open} (${h.openSrc})`).join('; ')} — đã trừ khỏi chỗ còn nhận.` : '');
     const overBad = overflow > EPS;
     /* Delivered Qty đã đúng bằng SL hóa đơn → hàng đã nhập kho trước khi đối chiếu hóa đơn (chỉ ghi chú) */
     const grDone = used.length === 1 && !isNaN(q) && delivered > EPS && Math.abs(delivered - q) <= EPS;
@@ -3108,7 +3118,14 @@ function analyzeFab(inv, pkl, rows, opts) {
     } else if (unitBad) {
       status = 'SAI ĐƠN VỊ';
       note += `Inbound tính bằng ${inbUnit || '(không rõ)'} nhưng hóa đơn chỉ có ${avail.join(' / ') || '(không rõ)'} — không so trực tiếp được.`;
-    } else if (poSpill && !overBad && alloc.some((x) => poSpill.to.includes(x.r))) {
+    } else if (poSpill && !overBad && alloc.some((x) => poSpill.extra.includes(x.r))) {
+      status = 'CHIA SANG PO NGOÀI CHỨNG TỪ';
+      const ex = alloc.filter((x) => poSpill.extra.includes(x.r));
+      const missing = poWanted.filter((p) => !rows.some((r) => poSame(r.poV, p)));
+      note += `Các PO ghi trên chứng từ (${poWanted.join(', ')}) chỉ còn nhận ${poSpill.roomListed} ${inbUnit} cho mã + màu này (cùng số Material ${hit[0].material}); phần còn lại chuyển sang PO ${[...new Set(ex.map((x) => x.r.poV))].join(', ')} KHÔNG ghi trên chứng từ nhưng có trong inbound với cùng Material (đơn giá PO ${[...new Set(ex.map((x) => x.r.price).filter((v) => !isNaN(v)))].join(' / ')}): `
+        + alloc.map((x) => `${x.r.poV} ${x.qty}`).join(' + ') + `. Kiểm lại với bộ phận mua trước khi import.`
+        + (missing.length ? ` Chứng từ còn ghi PO ${missing.join(', ')} nhưng file inbound không có PO này.` : '') + tolNote;
+    } else if (poSpill && !overBad && alloc.some((x) => poSpill.to.includes(x.r) && !isNaN(x.r.price) && !isNaN(it.price) && Math.abs(x.r.price - it.price) > pTol)) {
       status = 'CHIA NHIỀU PO (KHÁC GIÁ)';
       const f0 = poSpill.from[0], toPos = [...new Set(alloc.filter((x) => poSpill.to.includes(x.r)).map((x) => x.r.poV))];
       const toPx = [...new Set(alloc.filter((x) => poSpill.to.includes(x.r)).map((x) => x.r.price).filter((v) => !isNaN(v)))];
@@ -3124,7 +3141,7 @@ function analyzeFab(inv, pkl, rows, opts) {
         + (amtBad ? `Thành tiền hóa đơn ${it.amount} ≠ tính theo PO ${Math.round(inbAmount * 1000) / 1000} (lệch ${Math.round((inbAmount - it.amount) * 1000) / 1000}). ` : '');
       if (overBad) {
         status = 'VƯỢT DUNG SAI';
-        note += `SL hóa đơn ${q} ${inbUnit} vượt mức cho phép của PO (PO ${qtyPo}, tối đa ${overTol}, đã giao ${delivEff}${preUsedSum ? `, hóa đơn trước đã lấy ${preUsedSum}` : ''} → còn ${room}) — thừa ${overflow}, SAP sẽ báo lỗi khi import.`
+        note += `SL hóa đơn ${q} ${inbUnit} vượt mức cho phép của PO (PO ${qtyPo}, tối đa ${overTol}, đã giao ${delivEff}${preUsedSum ? `, hóa đơn trước đã lấy ${preUsedSum}` : ''}${openSum > EPS ? `, đang chờ nhập kho ${openSum}` : ''} → còn ${room}) — thừa ${overflow}, SAP sẽ báo lỗi khi import.`
           + (valNote ? ' Ngoài ra: ' + valNote + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.' : '') + tolNote;
       } else {
         status = 'LỆCH GIÁ TRỊ';
@@ -3164,8 +3181,12 @@ function analyzeFab(inv, pkl, rows, opts) {
     /* PO đã nhận ĐỦ (Delivered ≥ Quantity, Remain ≤ 0 ở mọi dòng đã ghép) mà hóa đơn vẫn ghi mã này (Inkava HĐ 819, 01.12.2026:
        PO 4500022228 Quantity 4, Delivered 4, Invoice Quantity 0) → không báo KHỚP nữa: SAP không còn chỗ nhận, lô này đã nhập kho
        theo lần trước (hoặc hóa đơn trùng). Ghi Invoice Quantity = 0 (giữ số/ngày HĐ) để file import không bị từ chối, trạng thái riêng để buyer xem lại. */
-    const fullyIn = alloc.length > 0 && !unltd && !splitSize && !isNaN(q) && q > EPS
+    const overQty = alloc.length > 0 && !unltd && !splitSize && !isNaN(q) && q > EPS
       && used.every((h) => !isNaN(h.qty) && h.qty > EPS && (isNaN(h.deliv) ? 0 : h.deliv) + preC(h) >= h.qty - EPS);
+    /* v11.60: PO đã giao ≥ Quantity nhưng phần dung sai vẫn còn đủ chỗ (S28 AMANDE J&H0009400: giao 1.794,8/1.783,173, tối đa 1.872,33,
+       lô này 71,2) → vẫn nhận trong dung sai, chỉ nhắc kiểm; "đã nhập kho đủ" khi Delivered đúng bằng lô này hoặc hết cả dung sai */
+    const fullyIn = overQty && (grRow || room < q - EPS);
+    if (overQty && !fullyIn && status.indexOf('KHỚP') === 0) note += ` ⚠ PO đã giao ${delivered} ≥ số đặt ${qtyPo} — lô này nằm trong phần dung sai còn lại; kiểm với kho xem lô đã nhập chưa.`;
     if (fullyIn && status.indexOf('KHỚP') === 0) {
       status = 'ĐÃ NHẬP KHO ĐỦ';
       alloc.forEach((x) => { consumed.set(x.r, r3((consumed.get(x.r) || 0) - x.qty)); x.qty = 0; });
