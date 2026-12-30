@@ -115,7 +115,7 @@ code{background:var(--brand-soft);padding:1px 5px;border-radius:4px;font-size:12
 </head>
 <body>
 <div class="wrap">
-  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.60 · 30.12.2026 · 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
+  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.61 · 30.12.2026 · 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
   <p class="sub" style="margin-bottom:8px">Công cụ phụ: <a href="order.html"><b>Điền order form supplier từ PO SCAVI</b></a> (Avery Lands' End ID Label · size / care label form) — trang riêng, không ảnh hưởng phần đối chiếu.</p>
   <p class="sub">Kéo cả thư mục (nhiều hóa đơn) vào đây. Công cụ tự nhận diện <b>chủ hàng</b> và loại file — trimming (hóa đơn PDF của ITL, Inkava, Thiên Gia), vải (chứng từ Excel của Techwork, New Style–BLAO, Quanzhou Hengyu, J&amp;H Yubo) và <b>mọi chủ hàng khác</b> bằng bộ đọc chung (Excel/PDF có bảng hàng: Capital, Carvico, Celeb, Cheung Hing, Derun, Stretchline, Pioneer, PT Winner, Hoa Nghiêm, Freetex…) — ghép thành từng bộ rồi đối chiếu. Chưa có inbound thì xuất <b>danh sách PO</b> để tạo trên SAP; chưa có packing list thì chỉ đối chiếu với hóa đơn. PDF dạng ảnh (scan) được OCR ngay trong trình duyệt (cần mạng, kết quả gắn nhãn để kiểm tra kỹ); file .xls và Word .doc (97-2003) được đọc ngay trong trình duyệt; chủ hàng chưa được huấn luyện thì công cụ cảnh báo và đề nghị liên hệ người phụ trách. Mọi xử lý chạy trong trình duyệt.</p>
 
@@ -3442,7 +3442,7 @@ function analyzeFab(inv, pkl, rows, opts) {
     const room = unltd ? Infinity : r3(overTol - delivEff - preUsedSum - openSum);
     /* trần đã tính lại thấp hơn ZMME (xem readInbound) → ghi rõ để buyer không điền đúng bằng số ZMME */
     const tolAdj = used.filter((h) => h.overTolDoc != null);
-    const tolNote = (tolAdj.length ? ` Mức tối đa tính lại theo % dung sai (${tolAdj.map((h) => `${h.poV}: ZMME ghi ${h.overTolDoc}, ${Math.round(h.tolPct * 1000) / 10} % của ${h.qty} = ${h.overTol}`).join('; ')}) — điền đúng bằng số ZMME sẽ bị SAP báo vượt.` : '')
+    const tolNote = (tolAdj.length ? ` Mức tối đa thấp hơn Over Tolerance Qty của ZMME (${tolAdj.map((h) => `${h.poV}: ZMME ghi ${h.overTolDoc} → ${h.overTol}` + (h.tolExact ? ' theo cột Item Tolerance Ceiling' : ` = ${Math.round(h.tolPct * 1000) / 10} % của ${h.qty} làm tròn xuống, trừ biên ${h.tolMargin}`)).join('; ')}) — SAP cộng trần từng item làm tròn xuống nên điền đúng bằng số ZMME sẽ bị báo vượt.` : '')
       + (openSum > EPS ? ` Lô trước đã tạo delivery, chưa nhập kho: ${used.filter((h) => h.open).map((h) => `${h.poV} ${h.open} (${h.openSrc})`).join('; ')} — đã trừ khỏi chỗ còn nhận.` : '');
     const overBad = overflow > EPS;
     /* Delivered Qty đã đúng bằng SL hóa đơn → hàng đã nhập kho trước khi đối chiếu hóa đơn (chỉ ghi chú) */
@@ -5686,6 +5686,7 @@ function headerIndex(ws) {
     invNo: pick('invoice number'), invDate: pick('invoice date'),
     supRef: pick('supplier ref', 'supplier mat. no.', 'supplier material number', 'supplier material no.', 'supplier mat no'), color: pick('color', 'colour'), lapdip: pick('lapdip color'),
     overTol: pick('over tolerance qty'), unit: pick('base unit of measure'), cur: pick('currency'),
+    tolCeil: pick('item tolerance ceiling') || pick('tolerance ceiling') || pick('max receivable'),   // cột tùy chọn: tổng trần từng item (xem readInbRows)
     unltd: pick('unltd overdelivery', 'unlimited overdelivery'),
     sku: pick('customer sku code'), dsm: pick('dsm code'), custArt: pick('customer articel code', 'customer article code'),
     weight: pick('total weight'), wUnit: pick('unit of weight'), pkgs: pick('number of packages'), bol: pick('bill of lading'),
@@ -7252,6 +7253,7 @@ function readInbRows(ws, H) {
       unit: H.unit ? row.getCell(H.unit).text.trim() : '',
       cur: H.cur ? row.getCell(H.cur).text.trim() : '',
       overTol: H.overTol ? num(row.getCell(H.overTol).value) : NaN,
+      tolCeil: H.tolCeil ? num(row.getCell(H.tolCeil).value) : NaN,
       size: H.size ? row.getCell(H.size).text.replace(/\s+/g, '').toUpperCase() : '',
       qty: num(row.getCell(H.qty).value),
       deliv: H.deliv ? num(row.getCell(H.deliv).value) : 0,
@@ -7262,15 +7264,24 @@ function readInbRows(ws, H) {
       sur: H.sur ? num(row.getCell(H.sur).value) : 0,
       eff: 0, matched: null, setQty: null,
     });
-    /* Over Tolerance Qty trên ZMME có thể cao hơn mức SAP thật sự chặn vài gram (ZMME 6395,093 nhưng 6208,822 × 1,03 = 6395,0867;
-       1127,517 × 1,05 = 1183,8929 nhưng ZMME 1183,895) → điền đúng bằng số ZMME thì SAP vẫn báo "over tolerant qty" (J&H Yubo
-       1C26TYY#00002350, 30.12.2026). Tính lại trần theo % dung sai suy từ ZMME (làm tròn 0,1 %), bỏ phần lẻ sau 3 số thập phân,
-       lấy số NHỎ hơn giữa ZMME và số tính lại. */
+    /* Trần SAP thật sự chặn ("Total qty. is over tolerant qty.") THẤP hơn Over Tolerance Qty trên ZMME một chút. Đọc mã nguồn ZMME0032 +
+       bảng EKES/EKPO (30.12.2026, lô J&H Yubo 1C26TYY#00002350): một dòng ZMME là một NHÓM nhiều item PO (J&H0009400 MFKNSJML0060007 =
+       100 item 3 %, J&H0009700 = 17 item 5 %); SAP tính trần TỪNG item = MENGE × (1 + %) làm tròn XUỐNG 3 số lẻ rồi cộng lại
+       (6.395,027), còn ZMME cộng trần các item làm tròn thường (6.395,093) → điền đúng bằng ZMME − Delivered thì dư 0,066 kg và SAP
+       báo lỗi. Tool không thấy từng item nên:
+       1. có cột "Item Tolerance Ceiling" (tổng trần từng item, do ZMME0032 xuất thêm) → dùng thẳng;
+       2. không có → trần = min(ZMME, Quantity × (1 + %) làm tròn xuống) − biên an toàn 0,0001 × Quantity (tối thiểu 0,005, tối đa 0,5)
+          với đơn vị lẻ (KG, M); mỗi item mất < 0,001 nên biên này đủ khi item trung bình ≥ 10 kg. Dòng Unltd Overdelivery giữ nguyên. */
     const R = rows[rows.length - 1];
     if (!R.unltd && !isNaN(R.qty) && R.qty > 0 && !isNaN(R.overTol) && R.overTol > R.qty) {
-      const pct = Math.round((R.overTol / R.qty - 1) * 1000) / 1000;
-      const lim = Math.floor(R.qty * (1 + pct) * 1000 + 1e-6) / 1000;
-      if (pct > 0 && lim < R.overTol - 1e-9) { R.overTolDoc = R.overTol; R.tolPct = pct; R.overTol = lim; }
+      if (!isNaN(R.tolCeil) && R.tolCeil > 0) { R.overTolDoc = R.overTol; R.overTol = Math.min(R.overTol, R.tolCeil); R.tolExact = true; }
+      else {
+        const pct = Math.round((R.overTol / R.qty - 1) * 1000) / 1000;
+        const intRow = Number.isInteger(R.qty) && Number.isInteger(R.overTol);
+        const margin = intRow ? 0 : Math.min(0.5, Math.max(0.005, R.qty * 0.0001));
+        const lim = Math.round((Math.min(R.overTol, Math.floor(R.qty * (1 + pct) * 1000 + 1e-6) / 1000) - margin) * 1000) / 1000;
+        if (pct > 0 && lim < R.overTol - 1e-9) { R.overTolDoc = R.overTol; R.tolPct = pct; R.tolMargin = margin; R.overTol = lim; }
+      }
     }
   }
   return rows;

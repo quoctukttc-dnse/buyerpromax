@@ -3040,7 +3040,7 @@ function analyzeFab(inv, pkl, rows, opts) {
     const room = unltd ? Infinity : r3(overTol - delivEff - preUsedSum - openSum);
     /* trần đã tính lại thấp hơn ZMME (xem readInbound) → ghi rõ để buyer không điền đúng bằng số ZMME */
     const tolAdj = used.filter((h) => h.overTolDoc != null);
-    const tolNote = (tolAdj.length ? ` Mức tối đa tính lại theo % dung sai (${tolAdj.map((h) => `${h.poV}: ZMME ghi ${h.overTolDoc}, ${Math.round(h.tolPct * 1000) / 10} % của ${h.qty} = ${h.overTol}`).join('; ')}) — điền đúng bằng số ZMME sẽ bị SAP báo vượt.` : '')
+    const tolNote = (tolAdj.length ? ` Mức tối đa thấp hơn Over Tolerance Qty của ZMME (${tolAdj.map((h) => `${h.poV}: ZMME ghi ${h.overTolDoc} → ${h.overTol}` + (h.tolExact ? ' theo cột Item Tolerance Ceiling' : ` = ${Math.round(h.tolPct * 1000) / 10} % của ${h.qty} làm tròn xuống, trừ biên ${h.tolMargin}`)).join('; ')}) — SAP cộng trần từng item làm tròn xuống nên điền đúng bằng số ZMME sẽ bị báo vượt.` : '')
       + (openSum > EPS ? ` Lô trước đã tạo delivery, chưa nhập kho: ${used.filter((h) => h.open).map((h) => `${h.poV} ${h.open} (${h.openSrc})`).join('; ')} — đã trừ khỏi chỗ còn nhận.` : '');
     const overBad = overflow > EPS;
     /* Delivered Qty đã đúng bằng SL hóa đơn → hàng đã nhập kho trước khi đối chiếu hóa đơn (chỉ ghi chú) */

@@ -1452,7 +1452,33 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.61 (30.12.2026) — trần SAP = tổng trần TỪNG item làm tròn xuống (đọc từ mã nguồn ZMME0032 + EKES); biên an toàn; cột Item Tolerance Ceiling
+
+Tra SAP PRD 30.12.2026 (EKES, EKPO, LIPS, LIKP, EKBE và mã nguồn ZMME0032) cho lô J&H Yubo **1C26TYY#00002350**:
+
+- Hai dòng GH0 ARGENT bị chặn **không có** delivery nào đang mở (4.270 dòng EKES, không dòng nào MENGE ≠ DABMG) → giả thuyết
+  "lô trước chưa nhập kho" ở v11.60 **sai** cho lô này (tính năng thả kèm INB cũ vẫn giữ cho trường hợp thật sự có delivery mở).
+- Một dòng ZMME là một **nhóm** nhiều item PO cùng mã vải + plant + giá + lapdip + specification + supplier ref + model + SKU
+  (J&H0009400 MFKNSJML0060007 = 100 item 3 %; J&H0009700 = 17 item 5 %). SAP kiểm "Total qty. is over tolerant qty." theo
+  **trần từng item** = MENGE × (1 + %) làm tròn XUỐNG 3 số lẻ, cộng lại: 6.395,027 và 1.183,884; còn `Over Tolerance Qty` trên
+  ZMME là tổng trần các item làm tròn thường: 6.395,093 và 1.183,895. Chênh 0,066 và 0,011 kg đủ để SAP báo lỗi khi điền sát trần
+  (file v2 của Thu Hằng: 235,267 − 235,208 = 0,059 và 1.183,892 − 1.183,884 = 0,008 vượt). Phần thừa SAP dồn vào item đầu tiên
+  còn dưới trần và chỉ item đó báo đỏ. Từ 26.11.2026 vượt bao nhiêu cũng lỗi.
+
+Tool không thấy từng item nên từ v11.61:
+1. Có cột **`Item Tolerance Ceiling`** (hoặc `Tolerance Ceiling`, `Max Receivable`) trên file inbound = tổng trần từng item do
+   ZMME0032 xuất thêm → dùng thẳng, không cần biên. **Đề nghị bổ sung cột này vào ZMME0032** (Σ floor3(MENGE × (1 + UEBTO/100)) theo nhóm).
+2. Không có cột → trần = min(ZMME, Quantity × (1 + %) làm tròn xuống) **trừ biên an toàn 0,0001 × Quantity** (tối thiểu 0,005,
+   tối đa 0,5; đơn vị số nguyên không trừ). Mỗi item mất < 0,001 nên biên đủ khi item trung bình ≥ 10 kg. Lô 2350: J&H0009400 GH0
+   nhận tối đa 234,767 (SAP thật 235,208), J&H0009700 1.183,779 (SAP 1.183,884), phần dư 38,954 sang J&H0022900 (trần 39,475).
+3. Ghi chú nêu rõ "ZMME ghi 6395.093 → 6394.586 = 3 % của 6208.822 làm tròn xuống, trừ biên 0.5".
+
+---
+
 ## Thay đổi của v11.60 (30.12.2026) — lô trước chưa nhập kho (thả kèm file INB cũ), PO bổ sung ngoài chứng từ, PO đã giao vượt số đặt
+
+> **Đính chính (v11.61):** tra EKES cho thấy lô 2350 KHÔNG có delivery đang mở; nguyên nhân thật là trần từng item làm tròn xuống (xem v11.61).
+> Tính năng thả kèm INB cũ chỉ dùng khi SAP thật sự còn delivery chưa nhập kho (EKES MENGE ≠ DABMG).
 
 Lô J&H Yubo **1C26TYY#00002350** (PKL `PKL_SCAVI__Dec_26_Bulk_HD_2350.xlsx`, 8 mã, 6.182,9 kg, 267 cuộn): SAP vẫn chặn 3 dòng dù đã điền
 đúng trần (v11.59). ZMME 30.12 cho thấy `Delivered Qty` của UFT BLEU FRANCE J&H0009400 vẫn 2.842,749 như ngày 22.12, trong khi lô
