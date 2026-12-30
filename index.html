@@ -115,7 +115,7 @@ code{background:var(--brand-soft);padding:1px 5px;border-radius:4px;font-size:12
 </head>
 <body>
 <div class="wrap">
-  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.58 · 28.12.2026 · 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
+  <h1>Inbound SAP – Đối chiếu hóa đơn <span class="ver">v11.59 · 30.12.2026 · 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc</span></h1>
   <p class="sub" style="margin-bottom:8px">Công cụ phụ: <a href="order.html"><b>Điền order form supplier từ PO SCAVI</b></a> (Avery Lands' End ID Label · size / care label form) — trang riêng, không ảnh hưởng phần đối chiếu.</p>
   <p class="sub">Kéo cả thư mục (nhiều hóa đơn) vào đây. Công cụ tự nhận diện <b>chủ hàng</b> và loại file — trimming (hóa đơn PDF của ITL, Inkava, Thiên Gia), vải (chứng từ Excel của Techwork, New Style–BLAO, Quanzhou Hengyu, J&amp;H Yubo) và <b>mọi chủ hàng khác</b> bằng bộ đọc chung (Excel/PDF có bảng hàng: Capital, Carvico, Celeb, Cheung Hing, Derun, Stretchline, Pioneer, PT Winner, Hoa Nghiêm, Freetex…) — ghép thành từng bộ rồi đối chiếu. Chưa có inbound thì xuất <b>danh sách PO</b> để tạo trên SAP; chưa có packing list thì chỉ đối chiếu với hóa đơn. PDF dạng ảnh (scan) được OCR ngay trong trình duyệt (cần mạng, kết quả gắn nhãn để kiểm tra kỹ); file .xls và Word .doc (97-2003) được đọc ngay trong trình duyệt; chủ hàng chưa được huấn luyện thì công cụ cảnh báo và đề nghị liên hệ người phụ trách. Mọi xử lý chạy trong trình duyệt.</p>
 
@@ -3431,6 +3431,9 @@ function analyzeFab(inv, pkl, rows, opts) {
     const delivEff = grRow ? r3(delivered - q) : delivered;   // phần đã giao KHÔNG kể lô này
     const preUsedSum = r3(used.reduce((a, h) => a + preC(h), 0));   // phần các hóa đơn trước (cùng inbound) đã lấy
     const room = unltd ? Infinity : r3(overTol - delivEff - preUsedSum);
+    /* trần đã tính lại thấp hơn ZMME (xem readInbound) → ghi rõ để buyer không điền đúng bằng số ZMME */
+    const tolAdj = used.filter((h) => h.overTolDoc != null);
+    const tolNote = tolAdj.length ? ` Mức tối đa tính lại theo % dung sai (${tolAdj.map((h) => `${h.poV}: ZMME ghi ${h.overTolDoc}, ${Math.round(h.tolPct * 1000) / 10} % của ${h.qty} = ${h.overTol}`).join('; ')}) — điền đúng bằng số ZMME sẽ bị SAP báo vượt.` : '';
     const overBad = overflow > EPS;
     /* Delivered Qty đã đúng bằng SL hóa đơn → hàng đã nhập kho trước khi đối chiếu hóa đơn (chỉ ghi chú) */
     const grDone = used.length === 1 && !isNaN(q) && delivered > EPS && Math.abs(delivered - q) <= EPS;
@@ -3524,7 +3527,7 @@ function analyzeFab(inv, pkl, rows, opts) {
       if (overBad) {
         status = 'VƯỢT DUNG SAI';
         note += `SL hóa đơn ${q} ${inbUnit} vượt mức cho phép của PO (PO ${qtyPo}, tối đa ${overTol}, đã giao ${delivEff}${preUsedSum ? `, hóa đơn trước đã lấy ${preUsedSum}` : ''} → còn ${room}) — thừa ${overflow}, SAP sẽ báo lỗi khi import.`
-          + (valNote ? ' Ngoài ra: ' + valNote + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.' : '');
+          + (valNote ? ' Ngoài ra: ' + valNote + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.' : '') + tolNote;
       } else {
         status = 'LỆCH GIÁ TRỊ';
         note += valNote + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.';
@@ -3543,17 +3546,17 @@ function analyzeFab(inv, pkl, rows, opts) {
     } else if (split) {
       status = 'KHỚP (chia nhiều PO)';
       note += `Mã + màu này có ở ${hit.length} PO với cùng số Material — đã chia theo PO cũ trước: `
-        + alloc.map((x) => `${x.r.poV} ${x.qty}`).join(' + ') + `. Kiểm lại nếu thứ tự PO khác.`;
+        + alloc.map((x) => `${x.r.poV} ${x.qty}`).join(' + ') + `. Kiểm lại nếu thứ tự PO khác.` + tolNote;
     } else if (q > qtyPo + EPS && unltd) {
       status = 'KHỚP (trong dung sai)';
       note += `Giao ${q} ${inbUnit} vượt PO ${qtyPo} — PO cho phép giao vượt không giới hạn (Unltd Overdelivery = X).`;
     } else if (q > qtyPo + EPS) {
       status = 'KHỚP (trong dung sai)';
-      note += `Giao ${q} ${inbUnit} vượt PO ${qtyPo} nhưng còn trong dung sai (tối đa ${overTol}).`;
+      note += `Giao ${q} ${inbUnit} vượt PO ${qtyPo} nhưng còn trong dung sai (tối đa ${overTol}).` + tolNote;
     } else if (delivEff > EPS && q > qtyPo - delivEff + EPS) {
       /* PO đã giao một phần: đợt này vượt phần còn lại nhưng cộng dồn vẫn trong dung sai */
       status = 'KHỚP (trong dung sai)';
-      note += `Giao ${q} ${inbUnit}, PO ${qtyPo} đã giao ${delivEff} chỉ còn ${Math.round((qtyPo - delivEff) * 1000) / 1000} — vượt ${Math.round((q - qtyPo + delivEff) * 1000) / 1000} nhưng cộng dồn còn trong dung sai (tối đa ${overTol}).`;
+      note += `Giao ${q} ${inbUnit}, PO ${qtyPo} đã giao ${delivEff} chỉ còn ${Math.round((qtyPo - delivEff) * 1000) / 1000} — vượt ${Math.round((q - qtyPo + delivEff) * 1000) / 1000} nhưng cộng dồn còn trong dung sai (tối đa ${overTol}).` + tolNote;
     } else if (q < qtyPo - EPS) {
       status = 'KHỚP (giao thiếu)';
       note += `Giao ${q}/${qtyPo} ${inbUnit} — còn lại ${Math.round((qtyPo - delivEff - q) * 1000) / 1000}.`;
@@ -7222,6 +7225,16 @@ function readInbRows(ws, H) {
       sur: H.sur ? num(row.getCell(H.sur).value) : 0,
       eff: 0, matched: null, setQty: null,
     });
+    /* Over Tolerance Qty trên ZMME có thể cao hơn mức SAP thật sự chặn vài gram (ZMME 6395,093 nhưng 6208,822 × 1,03 = 6395,0867;
+       1127,517 × 1,05 = 1183,8929 nhưng ZMME 1183,895) → điền đúng bằng số ZMME thì SAP vẫn báo "over tolerant qty" (J&H Yubo
+       1C26TYY#00002350, 30.12.2026). Tính lại trần theo % dung sai suy từ ZMME (làm tròn 0,1 %), bỏ phần lẻ sau 3 số thập phân,
+       lấy số NHỎ hơn giữa ZMME và số tính lại. */
+    const R = rows[rows.length - 1];
+    if (!R.unltd && !isNaN(R.qty) && R.qty > 0 && !isNaN(R.overTol) && R.overTol > R.qty) {
+      const pct = Math.round((R.overTol / R.qty - 1) * 1000) / 1000;
+      const lim = Math.floor(R.qty * (1 + pct) * 1000 + 1e-6) / 1000;
+      if (pct > 0 && lim < R.overTol - 1e-9) { R.overTolDoc = R.overTol; R.tolPct = pct; R.overTol = lim; }
+    }
   }
   return rows;
 }

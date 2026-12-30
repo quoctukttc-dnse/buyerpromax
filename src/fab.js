@@ -3029,6 +3029,9 @@ function analyzeFab(inv, pkl, rows, opts) {
     const delivEff = grRow ? r3(delivered - q) : delivered;   // phần đã giao KHÔNG kể lô này
     const preUsedSum = r3(used.reduce((a, h) => a + preC(h), 0));   // phần các hóa đơn trước (cùng inbound) đã lấy
     const room = unltd ? Infinity : r3(overTol - delivEff - preUsedSum);
+    /* trần đã tính lại thấp hơn ZMME (xem readInbound) → ghi rõ để buyer không điền đúng bằng số ZMME */
+    const tolAdj = used.filter((h) => h.overTolDoc != null);
+    const tolNote = tolAdj.length ? ` Mức tối đa tính lại theo % dung sai (${tolAdj.map((h) => `${h.poV}: ZMME ghi ${h.overTolDoc}, ${Math.round(h.tolPct * 1000) / 10} % của ${h.qty} = ${h.overTol}`).join('; ')}) — điền đúng bằng số ZMME sẽ bị SAP báo vượt.` : '';
     const overBad = overflow > EPS;
     /* Delivered Qty đã đúng bằng SL hóa đơn → hàng đã nhập kho trước khi đối chiếu hóa đơn (chỉ ghi chú) */
     const grDone = used.length === 1 && !isNaN(q) && delivered > EPS && Math.abs(delivered - q) <= EPS;
@@ -3122,7 +3125,7 @@ function analyzeFab(inv, pkl, rows, opts) {
       if (overBad) {
         status = 'VƯỢT DUNG SAI';
         note += `SL hóa đơn ${q} ${inbUnit} vượt mức cho phép của PO (PO ${qtyPo}, tối đa ${overTol}, đã giao ${delivEff}${preUsedSum ? `, hóa đơn trước đã lấy ${preUsedSum}` : ''} → còn ${room}) — thừa ${overflow}, SAP sẽ báo lỗi khi import.`
-          + (valNote ? ' Ngoài ra: ' + valNote + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.' : '');
+          + (valNote ? ' Ngoài ra: ' + valNote + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.' : '') + tolNote;
       } else {
         status = 'LỆCH GIÁ TRỊ';
         note += valNote + 'CẦN KIỂM TRA LẠI HÓA ĐƠN.';
@@ -3141,17 +3144,17 @@ function analyzeFab(inv, pkl, rows, opts) {
     } else if (split) {
       status = 'KHỚP (chia nhiều PO)';
       note += `Mã + màu này có ở ${hit.length} PO với cùng số Material — đã chia theo PO cũ trước: `
-        + alloc.map((x) => `${x.r.poV} ${x.qty}`).join(' + ') + `. Kiểm lại nếu thứ tự PO khác.`;
+        + alloc.map((x) => `${x.r.poV} ${x.qty}`).join(' + ') + `. Kiểm lại nếu thứ tự PO khác.` + tolNote;
     } else if (q > qtyPo + EPS && unltd) {
       status = 'KHỚP (trong dung sai)';
       note += `Giao ${q} ${inbUnit} vượt PO ${qtyPo} — PO cho phép giao vượt không giới hạn (Unltd Overdelivery = X).`;
     } else if (q > qtyPo + EPS) {
       status = 'KHỚP (trong dung sai)';
-      note += `Giao ${q} ${inbUnit} vượt PO ${qtyPo} nhưng còn trong dung sai (tối đa ${overTol}).`;
+      note += `Giao ${q} ${inbUnit} vượt PO ${qtyPo} nhưng còn trong dung sai (tối đa ${overTol}).` + tolNote;
     } else if (delivEff > EPS && q > qtyPo - delivEff + EPS) {
       /* PO đã giao một phần: đợt này vượt phần còn lại nhưng cộng dồn vẫn trong dung sai */
       status = 'KHỚP (trong dung sai)';
-      note += `Giao ${q} ${inbUnit}, PO ${qtyPo} đã giao ${delivEff} chỉ còn ${Math.round((qtyPo - delivEff) * 1000) / 1000} — vượt ${Math.round((q - qtyPo + delivEff) * 1000) / 1000} nhưng cộng dồn còn trong dung sai (tối đa ${overTol}).`;
+      note += `Giao ${q} ${inbUnit}, PO ${qtyPo} đã giao ${delivEff} chỉ còn ${Math.round((qtyPo - delivEff) * 1000) / 1000} — vượt ${Math.round((q - qtyPo + delivEff) * 1000) / 1000} nhưng cộng dồn còn trong dung sai (tối đa ${overTol}).` + tolNote;
     } else if (q < qtyPo - EPS) {
       status = 'KHỚP (giao thiếu)';
       note += `Giao ${q}/${qtyPo} ${inbUnit} — còn lại ${Math.round((qtyPo - delivEff - q) * 1000) / 1000}.`;

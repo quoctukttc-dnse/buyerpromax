@@ -2476,6 +2476,16 @@ function readInbRows(ws, H) {
       sur: H.sur ? num(row.getCell(H.sur).value) : 0,
       eff: 0, matched: null, setQty: null,
     });
+    /* Over Tolerance Qty trên ZMME có thể cao hơn mức SAP thật sự chặn vài gram (ZMME 6395,093 nhưng 6208,822 × 1,03 = 6395,0867;
+       1127,517 × 1,05 = 1183,8929 nhưng ZMME 1183,895) → điền đúng bằng số ZMME thì SAP vẫn báo "over tolerant qty" (J&H Yubo
+       1C26TYY#00002350, 30.12.2026). Tính lại trần theo % dung sai suy từ ZMME (làm tròn 0,1 %), bỏ phần lẻ sau 3 số thập phân,
+       lấy số NHỎ hơn giữa ZMME và số tính lại. */
+    const R = rows[rows.length - 1];
+    if (!R.unltd && !isNaN(R.qty) && R.qty > 0 && !isNaN(R.overTol) && R.overTol > R.qty) {
+      const pct = Math.round((R.overTol / R.qty - 1) * 1000) / 1000;
+      const lim = Math.floor(R.qty * (1 + pct) * 1000 + 1e-6) / 1000;
+      if (pct > 0 && lim < R.overTol - 1e-9) { R.overTolDoc = R.overTol; R.tolPct = pct; R.overTol = lim; }
+    }
   }
   return rows;
 }

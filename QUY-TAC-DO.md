@@ -1452,6 +1452,22 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.59 (30.12.2026) — trần dung sai tính lại theo % (ZMME ghi cao hơn mức SAP chặn vài gram)
+
+Lô J&H Yubo **1C26TYY#00002350**: ba dòng điền **đúng bằng** `Over Tolerance Qty − Delivered Qty` của ZMME (GH0 ARGENT J&H0009400
+235,274 → tổng 6.395,093; UFT BLEU FRANCE J&H0009400 522,438 → 3.365,187; GH0 J&H0009700 1.183,895) nhưng SAP vẫn báo
+"Total qty. is over tolerant qty.". Lý do: ZMME ghi `Over Tolerance Qty` cao hơn mức SAP thật sự tính vài gram — 6.208,822 × 1,03 =
+6.395,0867 (ZMME 6.395,093), 3.267,171 × 1,03 = 3.365,1861 (ZMME 3.365,187), 1.127,517 × 1,05 = 1.183,8929 (ZMME 1.183,895).
+
+1. Khi đọc file inbound, mỗi dòng suy % dung sai từ `Over Tolerance Qty / Quantity` (làm tròn 0,1 %: 3 %, 5 %, 2 %…), tính lại trần
+   = `Quantity × (1 + %)` bỏ phần lẻ sau 3 số thập phân, và dùng số **nhỏ hơn** giữa ZMME và số tính lại. Dòng `Unltd Overdelivery`
+   giữ nguyên. Với lô trên: 6.395,086 / 3.365,186 / 1.183,892 → còn nhận 235,267 / 522,437 / 1.183,892.
+2. Ghi chú ở các trạng thái `VƯỢT DUNG SAI`, `KHỚP (trong dung sai)`, `KHỚP (chia nhiều PO)` nêu rõ dòng nào bị hạ trần
+   ("ZMME ghi 6395.093, 3 % của 6208.822 = 6395.086 — điền đúng bằng số ZMME sẽ bị SAP báo vượt").
+3. Các bộ J&H Yubo 2326, Jin Sung, Ecotextile, ITL chạy lại không đổi (trần của chúng đúng bằng % hoặc đã thấp hơn).
+
+---
+
 ## Thay đổi của v11.58 (28.12.2026) — J&H Yubo: PO khớp giá hết chỗ thì chia tiếp sang PO cùng Material; cân nặng / số bao; làm tròn đơn giá SAP
 
 Lô **1C26TYY#00002326** (24.12.2026, PKL `PPS_PKL_SCAVI__JHYUBOVN_24.12.2026.xlsx`, 11 dòng, 534 kg, 30 bao, 100.906.416 đ). Ô PO ghi
