@@ -1452,6 +1452,21 @@ V4 dò thẳng theo Material. Số HĐ: dòng sau `Invoice NO.:`; ngày `2026/10
   cộng theo size; header `PO#`, `Order Date:`, `Request Ship Date:`, `Bill to Company Name:`, `Bill to Address:`, `LE style#`.
 - Kiểm thử Node (`order_test.mjs`): xóa số lượng rồi điền lại → trùng 307/307 và 9/9 với bản buyer điền; zip chỉ đổi `xl/workbook.xml` + sheet điền.
 
+## Thay đổi của v11.62 (31.12.2026) — chia PO hai lượt (Quantity trước, dung sai sau); biên an toàn rộng hơn cho nhóm nhiều item nhỏ
+
+Lô J&H Yubo **1C26TYY#00002366**: SAP chặn J&H0009000 item 4360 MFKNRBSL0141002 AL5 NIDUS. Tool điền 10,079 kg = đúng trần
+32,979 (ZMME 32,986, lý thuyết 32,9847, biên 0,005) trong khi J&H0009100 cùng mã còn trống 7,559 kg DƯỚI Quantity. Hai sửa đổi:
+
+1. **Chia PO hai lượt.** Khi chứng từ ghi nhiều PO, lượt 1 chỉ lấp từng PO đến `Quantity` (trừ Delivered, lô trước, hóa đơn trước
+   trong cùng lượt), lượt 2 mới dùng phần dung sai, vẫn theo thứ tự PO đúng giá → PO cũ → mới → PO ngoài chứng từ. Lô 2366 AL5 NIDUS
+   35 kg: J&H0008500 21,039 + J&H0009000 8,514 + J&H0009100 5,447 — không dùng dung sai. Lô 2350 UFT BLEU FRANCE: 424,422 (J&H0009400,
+   hết Quantity) + 728,378 (J&H0009700) thay vì 522,11 + 630,69. Chỉ dùng dung sai khi mọi PO đã đầy Quantity (GH0 ARGENT lô 2350).
+2. **Biên an toàn theo số item.** Số item trong nhóm không biết, nhưng ZMME làm tròn thường từng item nên `Over Tolerance Qty` vượt
+   `Quantity × (1 + %)` càng nhiều khi càng nhiều item → biên = max(0,01; 0,0001 × Quantity; 20 × phần vượt đó), tối đa 0,5.
+   J&H0009000 AL5 NIDUS: vượt 0,0013 → biên 0,026 → trần 32,958. Đơn vị số nguyên (PCS) không trừ biên.
+
+---
+
 ## Thay đổi của v11.61 (30.12.2026) — trần SAP = tổng trần TỪNG item làm tròn xuống (đọc từ mã nguồn ZMME0032 + EKES); biên an toàn; cột Item Tolerance Ceiling
 
 Tra SAP PRD 30.12.2026 (EKES, EKPO, LIPS, LIKP, EKBE và mã nguồn ZMME0032) cho lô J&H Yubo **1C26TYY#00002350**:

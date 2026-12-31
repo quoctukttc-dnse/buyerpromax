@@ -1,4 +1,4 @@
-# Inbound SAP – Đối chiếu hóa đơn (v11.61 — 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
+# Inbound SAP – Đối chiếu hóa đơn (v11.62 — 29 mẫu riêng + bộ đọc chung + OCR + .xls + .doc)
 
 Trang web tĩnh (1 file `index.html`) xử lý **nhiều hóa đơn cùng lúc**: điền số/ngày hóa đơn vào file
 inbound SAP và đối chiếu số lượng – đơn giá – thành tiền giữa **hóa đơn – inbound – packing list – PO SCAF-SCAX**.
@@ -645,7 +645,7 @@ và ghi rõ *CHƯA CÓ INBOUND*.
 | `CHƯA CÓ INBOUND` | Chưa tạo inbound trên SAP cho hóa đơn này |
 | `KHỚP (giao thiếu)` | *(vải)* Giao ít hơn PO — bình thường, giao từng đợt |
 | `KHỚP (trong dung sai)` | *(vải)* Giao vượt `Quantity` nhưng còn trong `Over Tolerance Qty` — hợp lệ |
-| `VƯỢT DUNG SAI` | *(vải)* **Đỏ** — vượt `Over Tolerance Qty`, SAP sẽ báo lỗi khi import. Từ v11.61 trần = min(ZMME, `Quantity × (1 + %)` làm tròn xuống) trừ biên 0,0001 × Quantity (tối đa 0,5), vì SAP cộng trần TỪNG item làm tròn xuống, thấp hơn `Over Tolerance Qty` của ZMME vài chục gram; có cột `Item Tolerance Ceiling` thì dùng thẳng |
+| `VƯỢT DUNG SAI` | *(vải)* **Đỏ** — vượt `Over Tolerance Qty`, SAP sẽ báo lỗi khi import. Từ v11.61 trần = min(ZMME, `Quantity × (1 + %)` làm tròn xuống) trừ biên max(0,01; 0,0001 × Quantity; 20 × phần ZMME vượt lý thuyết), tối đa 0,5, vì SAP cộng trần TỪNG item làm tròn xuống; chia nhiều PO thì lấp Quantity từng PO trước, dung sai sau (v11.62), thấp hơn `Over Tolerance Qty` của ZMME vài chục gram; có cột `Item Tolerance Ceiling` thì dùng thẳng |
 | `SAI ĐƠN VỊ` | *(vải)* Hóa đơn không có con số cùng đơn vị với `Base Unit of Measure` của inbound |
 | `CẦN KIỂM TAY` | *(vải)* Nhiều dòng inbound cùng điểm khớp — công cụ không tự điền; các dòng đó vẫn được giữ trong file `INB_…` (có số/ngày HĐ) để điền tay (v11.12) |
 | `KHỚP (chia nhiều PO)` | *(Yubo)* Cùng mã Material có ở nhiều PO — đã chia theo PO cũ trước (FIFO), xem sheet `PHAN BO PO` |

@@ -2508,7 +2508,11 @@ function readInbRows(ws, H) {
       else {
         const pct = Math.round((R.overTol / R.qty - 1) * 1000) / 1000;
         const intRow = Number.isInteger(R.qty) && Number.isInteger(R.overTol);
-        const margin = intRow ? 0 : Math.min(0.5, Math.max(0.005, R.qty * 0.0001));
+        /* biên: mỗi item mất < 0,001 khi làm tròn xuống; số item không biết → lấy thêm theo phần ZMME vượt số lý thuyết
+           (ZMME làm tròn thường từng item, càng nhiều item càng vượt nhiều): 20 × (ZMME − Quantity × (1 + %)), tối thiểu 0,01.
+           Lô 2366 J&H0009000 AL5 NIDUS 31,414 kg: ZMME 32,986, lý thuyết 32,9847 → biên 0,026 (biên cũ 0,005 bị SAP chặn). */
+        const excess = Math.max(0, R.overTol - R.qty * (1 + pct));
+        const margin = intRow ? 0 : Math.min(0.5, Math.max(0.01, R.qty * 0.0001, 20 * excess));
         const lim = Math.round((Math.min(R.overTol, Math.floor(R.qty * (1 + pct) * 1000 + 1e-6) / 1000) - margin) * 1000) / 1000;
         if (pct > 0 && lim < R.overTol - 1e-9) { R.overTolDoc = R.overTol; R.tolPct = pct; R.tolMargin = margin; R.overTol = lim; }
       }

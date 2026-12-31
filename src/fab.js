@@ -2993,15 +2993,23 @@ function analyzeFab(inv, pkl, rows, opts) {
            còn lại của nó khi các dòng còn mở không đủ chỗ                                  */
         const isOpen = (r) => (isNaN(r.deliv) ? 0 : r.deliv) + preC(r) < (isNaN(r.qty) ? 0 : r.qty) - EPS;
         const seq = order.filter(isOpen).concat(order.filter((r) => !isOpen(r)));
+        /* v11.62: hai lượt — lượt 1 chỉ lấp đến Quantity của từng PO, lượt 2 mới dùng phần dung sai. Lấp một PO sát trần dung sai
+           trong khi PO khác còn trống dưới Quantity là tự rước lỗi "Total qty. is over tolerant qty." (lô 1C26TYY#00002366:
+           J&H0009000 AL5 NIDUS điền 10,079 sát trần 32,979 bị SAP chặn dù J&H0009100 còn trống 7,559 dưới Quantity) */
+        const qtyRoom = (r) => (r.unltd ? Infinity : (isNaN(r.qty) ? 0 : r.qty) - ((isNaN(r.deliv) ? 0 : r.deliv) - (r === grRow ? q : 0)) - (r.open || 0) - (consumed.get(r) || 0) - preC(r));
         let left = q;
-        for (const r of seq) {
-          if (left <= EPS) break;
-          const rm = roomOf(r);
-          if (rm <= EPS) continue;
-          const take = r3(Math.min(left, rm));
-          alloc.push({ r, qty: take });
-          left = r3(left - take);
+        const takeOf = new Map();
+        for (const pass of [0, 1]) {
+          for (const r of seq) {
+            if (left <= EPS) break;
+            const rm = r3(Math.min(roomOf(r), pass ? Infinity : qtyRoom(r)) - (takeOf.get(r) || 0));
+            if (rm <= EPS) continue;
+            const take = r3(Math.min(left, rm));
+            takeOf.set(r, r3((takeOf.get(r) || 0) + take));
+            left = r3(left - take);
+          }
         }
+        for (const r of seq) if ((takeOf.get(r) || 0) > EPS) alloc.push({ r, qty: takeOf.get(r) });
         if (left > EPS) {
           if (alloc.length) alloc[alloc.length - 1].qty = r3(alloc[alloc.length - 1].qty + left);
           else alloc.push({ r: seq[0], qty: q });
